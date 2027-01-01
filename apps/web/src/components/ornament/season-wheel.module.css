@@ -74,9 +74,10 @@
   padding: var(--space-2);
 }
 .centerMonth {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-heading);
+  font-weight: 600;
   font-size: clamp(20px, 2.8vw, 26px);
-  line-height: 1.1;
+  line-height: 1.15;
   color: var(--ink);
 }
 .centerSeason {

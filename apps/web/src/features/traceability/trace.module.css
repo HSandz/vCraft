@@ -124,9 +124,7 @@
   }
   .bundle figcaption {
     padding: 44px;
-    font:
-      italic 46px/1.2 Fraunces,
-      serif;
+    font: 600 46px/1.2 var(--font-heading);
     text-wrap: balance;
   }
   .lookup {

@@ -95,10 +95,7 @@
   color: white;
 }
 .heroCopy h1 {
-  font:
-    400 clamp(60px, min(7.45vw, 12svh), 110px)/1.04 'Fraunces',
-    serif;
-  letter-spacing: -0.04em;
+  font: 600 clamp(60px, min(7.45vw, 12svh), 110px)/1.12 var(--font-heading);
   margin: 0;
   color: #fffaee;
 }
@@ -376,10 +373,7 @@
   white-space: nowrap;
 }
 .wrap h2 {
-  font:
-    400 clamp(32px, 3.35vw, 52px)/1.12 'Fraunces',
-    serif;
-  letter-spacing: -0.012em;
+  font: 600 clamp(32px, 3.35vw, 52px)/1.12 var(--font-heading);
   word-spacing: 0.05em;
   margin: 0;
   text-wrap: balance;
@@ -520,9 +514,7 @@
   line-height: 1.35;
 }
 .flowerLead h3 {
-  font:
-    400 clamp(27px, 2.5vw, 40px)/1.15 'Fraunces',
-    serif;
+  font: 600 clamp(27px, 2.5vw, 40px)/1.15 var(--font-heading);
   margin-block: 4px 8px;
 }
 .flowerText p {
@@ -606,9 +598,7 @@
   margin: 0 0 6px;
   padding-top: 24px;
   border-top: 1px solid rgb(255 255 255 / 0.18);
-  font:
-    400 clamp(24px, 2.1vw, 32px)/1.2 'Fraunces',
-    serif;
+  font: 600 clamp(24px, 2.1vw, 32px)/1.2 var(--font-heading);
   color: var(--lamp);
 }
 .lotText [class*='status'] {
@@ -717,9 +707,7 @@
 }
 .growerLead blockquote {
   margin: 0 0 24px;
-  font:
-    italic 400 clamp(25px, 2.35vw, 37px)/1.28 'Fraunces',
-    serif;
+  font: 600 clamp(25px, 2.35vw, 37px)/1.28 var(--font-body);
   color: var(--night);
   text-wrap: balance;
 }
@@ -989,9 +977,7 @@
   position: absolute;
   bottom: 8px;
   right: 20px;
-  font:
-    400 76px/0.75 'Fraunces',
-    serif;
+  font: 400 76px/0.75 var(--font-body);
   color: rgb(181 131 62 / 0.16);
   pointer-events: none;
   user-select: none;
@@ -1040,9 +1026,7 @@
 .reviewQuote {
   position: relative;
   margin: 0 0 24px;
-  font:
-    400 clamp(17px, 1.25vw, 19.5px)/1.56 'Fraunces',
-    serif;
+  font: 400 clamp(17px, 1.25vw, 19.5px)/1.56 var(--font-body);
   color: var(--ink);
   text-wrap: pretty;
 }
@@ -1068,9 +1052,7 @@
   border: 1px solid rgb(57 40 90 / 0.16);
   background: rgb(57 40 90 / 0.08);
   color: var(--night);
-  font:
-    600 13px/1 'Fraunces',
-    serif;
+  font: 600 13px/1 var(--font-body);
   letter-spacing: 0.02em;
 }
 .reviewMeta {

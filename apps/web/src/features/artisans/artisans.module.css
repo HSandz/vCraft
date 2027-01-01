@@ -56,7 +56,7 @@
 .gardenBody h2 {
   min-width: 0;
   margin: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: normal;
   font-size: var(--h3);
@@ -326,9 +326,7 @@
   white-space: pre-line;
 }
 .story blockquote {
-  font:
-    italic var(--h2) / 1.4 'Fraunces',
-    serif;
+  font: 600 var(--h2) / 1.4 var(--font-body);
   color: var(--night);
   margin: 1rem 0;
 }
@@ -402,7 +400,7 @@
 }
 .visit h2 {
   margin: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: normal;
   font-size: var(--text-lg);
@@ -586,7 +584,7 @@
 .storeSectionHead h2 {
   margin: 0;
   min-width: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: normal;

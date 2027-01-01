@@ -331,7 +331,10 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
         .click();
       await owner.getByLabel('Tên nhà vườn').fill(nextName);
       await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
+      // Khung chờ duyệt đã hiện từ bước ngân hàng, nên chờ đúng kết quả của lần lưu tên.
+      await expect(toast(owner, 'thay đổi tên hoặc địa chỉ đã gửi BQL duyệt')).toBeVisible();
       await expect(owner.getByText(/Đang chờ Ban quản lý duyệt thay đổi/)).toBeVisible();
+      await expect(owner.getByText(`Tên vườn: ${nextName}`)).toBeVisible();
 
       // Admin reviews, cancels, then confirms the pending FarmChangeRequest (both detail #de-nghi and list):
       let approveCalls = 0;
@@ -419,7 +422,14 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
 
       await changeCard.getByRole('button', { name: 'Duyệt thay đổi' }).click();
       await expect(listDialog).toBeVisible();
+      // Nút đổi nhãn ngay khi gửi, nên thẻ biến mất chưa có nghĩa là máy chủ đã ghi xong.
+      const approved = admin.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          /\/change-requests\/[^/]+\/approve$/.test(new URL(response.url()).pathname),
+      );
       await listDialog.getByRole('button', { name: 'Duyệt thay đổi', exact: true }).click();
+      expect((await approved).ok()).toBe(true);
       await expect(listDialog).toBeHidden();
       await expect(changeCard).toHaveCount(0);
       expect(approveCalls).toBe(1);

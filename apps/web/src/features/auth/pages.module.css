@@ -21,7 +21,6 @@
 .auth h1 {
   font-size: clamp(36px, 3.6vw, 54px);
   line-height: 1.18;
-  letter-spacing: -0.035em;
   margin: 0 0 12px;
 }
 .lead {
@@ -148,10 +147,7 @@
   background: currentColor;
 }
 .auth aside p {
-  font:
-    400 clamp(36px, 4vw, 66px)/1.1 Fraunces,
-    serif;
-  letter-spacing: -0.03em;
+  font: 600 clamp(36px, 4vw, 66px)/1.15 var(--font-heading);
   text-wrap: balance;
   margin: 18px 0 0;
   max-width: 14ch;
@@ -420,7 +416,7 @@
 }
 .fieldset legend {
   padding: 0 0.5rem 0 0;
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-heading);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--night);
@@ -621,9 +617,7 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font:
-    400 var(--text-sm) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
   cursor: pointer;
 }
 
@@ -729,9 +723,7 @@
     border-radius: var(--radius-control);
     background: var(--paper);
     color: var(--night);
-    font:
-      600 13px / 1.3 'Be Vietnam Pro',
-      sans-serif;
+    font: 600 13px / 1.3 var(--font-body);
     cursor: pointer;
   }
   .accountMobileTrigger svg {

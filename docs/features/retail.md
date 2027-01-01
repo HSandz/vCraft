@@ -64,6 +64,8 @@ Giỏ hàng và thanh toán: không thêm sản phẩm của nhà vườn mình 
 
 ## Frontend
 
+Tiêu đề khung tóm tắt và số tổng tiền ở [giỏ hàng](../../apps/web/src/features/retail/cart.module.css) và [thanh toán](../../apps/web/src/features/retail/checkout.module.css) dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css), không dùng phông tiêu đề Phudu.
+
 Lớp dữ liệu và lỗi theo trường: ghi nhận bàn giao đơn bán lẻ (`deliverRetailOrder`) và các thao tác khiếu nại bán lẻ nằm trong [retail/api.ts](../../apps/web/src/features/retail/api.ts); `BuyFromBatch` đọc sản phẩm bằng `getProduct` của catalog. Giỏ hàng, thanh toán và `payment-box` vẫn theo đợt thanh toán. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
 
 Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và [thanh toán](../../apps/web/src/features/retail/checkout.tsx) dành cột phải cho tổng tiền, cột trái cho sản phẩm hoặc lựa chọn giao nhận. Thử thay số lượng rồi đối chiếu tiền từng vườn sau khi lưu. Trong lịch sử mua lẻ, bấm vào hàng sản phẩm để mở đơn tương ứng. Ở khung rộng, trạng thái và khung giờ nằm cạnh tên và mã đơn.

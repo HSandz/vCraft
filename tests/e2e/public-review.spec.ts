@@ -135,14 +135,14 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     expect(
       await page.evaluate(() =>
         document.fonts.check(
-          '16px "Be Vietnam Pro"',
+          '16px "Momo Trust Sans"',
           'Thược dược Tây Tựu, lứa Tết Đinh Mùi, Nguyễn, ưỡ ặ ệ ỗ',
         ),
       ),
     ).toBe(true);
     expect(
       await page.evaluate(() =>
-        document.fonts.check('36px "Fraunces"', 'Thược dược Tây Tựu, Nguyễn, ưỡ ặ ệ ỗ'),
+        document.fonts.check('600 36px "Phudu"', 'Thược dược Tây Tựu, Nguyễn, ưỡ ặ ệ ỗ'),
       ),
     ).toBe(true);
     await expect(page.locator('main h1')).toBeVisible();

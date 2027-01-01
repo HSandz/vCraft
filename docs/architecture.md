@@ -345,9 +345,11 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 Nhận diện **“Tây Tựu sau hoàng hôn”** đã được người dùng duyệt ngày 17/11/2026 theo [brief](frontend-redesign.md). Lát 1 triển khai nền sương `#F4F6F2`, mực `#251E31`, tím đêm `#39285A`, đêm sâu `#221A38`, vàng đèn `#F1CA78`; xanh lá `#2E5B45` chỉ mang nghĩa trạng thái. Token và thang khoảng cách nằm ở [style.css](../apps/web/src/style.css). Các trang chưa tới lượt thiết kế vẫn giữ bố cục cũ trên nền mới.
 
-Fraunces SOFT 100, WONK 0 tự host cho h1/h2, biểu trưng và lời trích. Lát 3 dùng phương án tĩnh đã cho phép ở §4.2 brief để có chữ nghiêng thật trong ngân sách: normal 400/600 ở opsz 144 và italic 400 ở opsz 24, Latin/tiếng Việt, tổng **68.472 byte** (20.884 + 21.144 + 26.444), kèm [OFL riêng](../apps/web/src/assets/fonts/Fraunces-OFL.txt). Thay bản biến thiên 81.560 byte của lát 1; Be Vietnam Pro 400/600 vẫn dùng cho thân bài/tên sản phẩm. Đã kiểm cmap câu tiếng Việt trong brief. Chỉ trang chủ preload bản hiển thị 400; rời trang thì bỏ preload.
+Cặp phông hiện dùng (TK-61): **Phudu** cho tiêu đề và **Momo Trust Sans** cho phần chữ còn lại, tự host trong [assets/fonts](../apps/web/src/assets/fonts/OFL.txt). Mỗi họ là một phông biến thiên chia hai tệp Latin và dấu tiếng Việt, tổng **93.320 byte** cho bốn tệp; giấy phép OFL đi kèm ([Momo Trust Sans](../apps/web/src/assets/fonts/OFL.txt), [Phudu](../apps/web/src/assets/fonts/Phudu-OFL.txt)). Mọi trang tải trước cả bốn tệp trong [index.html](../apps/web/index.html). Mã CSS không ghi tên phông trực tiếp mà dùng hai biến `--font-heading` và `--font-body` ở [style.css](../apps/web/src/style.css); ngoại lệ duy nhất là logo.
 
-**Quy tắc tiêu đề ở trang công khai:** h1 và h2 (tên trang, tên mục) dùng Fraunces; h3, tên trên thẻ (sản phẩm, nhà vườn, lứa, vé trải nghiệm, tin, hàng bản đồ) và tiêu đề khung thao tác (mua lẻ, mua sỉ, tóm tắt giỏ) dùng Be Vietnam Pro 600. Ngoại lệ: lời trích và chữ trang trí trên ảnh.
+**Logo giữ phông cũ:** “vBloom” dùng Fraunces, “Hoa Tây Tựu” dùng Be Vietnam Pro ([chrome.module.css](../apps/web/src/components/chrome.module.css)). Hai tệp `Logo-Fraunces.woff2` (1.324 byte) và `Logo-BeVietnamPro.woff2` (1.196 byte) chỉ chứa các chữ trong logo, [giấy phép OFL](../apps/web/src/assets/fonts/Logo-OFL.txt) đi kèm. Đổi chữ trong logo thì phải tạo lại hai tệp này.
+
+**Quy tắc tiêu đề ở trang công khai:** h1 và h2 (tên trang, tên mục) dùng Phudu 600; h3, tên trên thẻ (sản phẩm, nhà vườn, lứa, vé trải nghiệm, tin, hàng bản đồ) và tiêu đề khung thao tác (mua lẻ, mua sỉ, tóm tắt giỏ) dùng Momo Trust Sans 600. Phudu chỉ có chữ in hoa, nên giá tiền, số liệu, lời trích và chữ dưới 14 px luôn dùng Momo Trust Sans. Dấu chồng như “Ể” cao hơn chữ thường: tiêu đề Phudu có thể xuống dòng cần `line-height` từ 1,12 trở lên và không giãn chữ âm. Ngoại lệ dùng Phudu ở h3: tên hoa và tên lứa cỡ lớn trên trang chủ, trạng thái trống của trang tin.
 
 [Khung trang](../apps/web/src/components/chrome.tsx) gồm SiteHeader, MobileMenu và SiteFooter. Menu dùng dialog native: nền tối, đóng bằng nút riêng/Escape, focus do trình duyệt quản lý. [Thành phần thiết kế](../apps/web/src/components/design.tsx) chứa Chip, Segmented, Sheet, StatusDot, PriceTag và LotStamp ba cỡ; [Photo](../apps/web/src/components/ui.tsx) giữ thumb mặc định, thêm tỷ lệ/ưu tiên/chú thích. [BrandImage](../apps/web/src/components/brand-image.tsx) đọc tài sản WebP tĩnh qua Vite để có hash/srcset. Nền sáng không có bóng đổ thẻ; bóng chỉ dành cho lớp nổi. Nền ảnh footer có lớp phủ tối bảo đảm chữ đọc được. Menu/sheet có focus rõ, reduced motion tắt hoạt ảnh.
 
@@ -357,7 +359,7 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 
 | Mã    | Quyết định                                                     | Trạng thái triển khai                                                                       |
 | ----- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| TK-01 | Fraunces SOFT 100 tự host Latin/tiếng Việt, ≤ 90 kB            | Đã có normal 400/600 và italic 400 tĩnh, tổng 68.472 byte                                   |
+| TK-01 | Fraunces SOFT 100 tự host Latin/tiếng Việt, ≤ 90 kB            | Đã triển khai ở lát 3; TK-61 thay bằng Phudu                                                |
 | TK-02 | Nền đọc sương `#F4F6F2`                                        | Đã dùng token nền                                                                           |
 | TK-03 | Xanh lá chỉ dùng cho trạng thái/ngữ nghĩa                      | Đã có token `--leaf`                                                                        |
 | TK-04 | Ảnh nhận diện là tài sản web tĩnh                              | Đã có BrandImage và 19 nguồn WebP mới, không fallback                                       |
@@ -534,7 +536,7 @@ Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa 
 - **Thông báo nổi**: [notify.tsx](../apps/web/src/lib/notify.tsx) là điểm gọi duy nhất (`notify.success/info/warning/error/message/failure/copied`), có nút chính, nút phụ, ảnh nhỏ và `id` để thay toast đang hiện. [toaster.tsx](../apps/web/src/components/toaster.tsx) gắn một lần trong khung trang: góc dưới phải trên máy tính, giữa ngay dưới header trên điện thoại. Toast dùng cho kết quả của một thao tác (đã thêm vào giỏ, đã lưu, đã chép, ghi nền thất bại kèm “Thử lại”); lỗi từng trường của form và trạng thái chặn (hết hạn thanh toán, thiếu quyền) vẫn nằm trong trang.
 - **Ảnh lớn**: [photo-lightbox.tsx](../apps/web/src/components/photo-lightbox.tsx) giữ `PhotoLightbox` (hàng ảnh nhỏ) và thêm `PhotoViewer` có điều khiển ngoài cho thư viện ảnh tự vẽ.
 - **Khung trang**: khu làm việc (sau đăng nhập) không có chân trang; giỏ hàng và thanh toán dùng chân trang gọn ([app.tsx](../apps/web/src/app.tsx)).
-- **Quy ước hiển thị**: `money()` và `vnd()` cùng in ký hiệu `đ` (ký hiệu `₫` bị gạch chân trong phông Be Vietnam Pro, trông như liên kết). Nút `quiet` là nút “ghost” (không gạch chân, có nền khi rê) cho thao tác trên dòng; nút tắt mờ đi thay vì đổi sang nền xám xanh.
+- **Quy ước hiển thị**: `money()` và `vnd()` cùng in ký hiệu `đ` (ký hiệu `₫` có gạch chân, trông như liên kết). Nút `quiet` là nút “ghost” (không gạch chân, có nền khi rê) cho thao tác trên dòng; nút tắt mờ đi thay vì đổi sang nền xám xanh.
 - **Đánh đổi**: hai dependency mới cần cập nhật theo React; đổi lại có thao tác vuốt, phím tắt, xếp chồng và trợ năng đã kiểm chứng thay vì tự viết.
 
 ### Khép vòng tiền và lối thoát cho đơn bị kẹt (24/12/2026, người dùng giao tự quyết theo đề xuất sau rà soát)
@@ -698,3 +700,11 @@ Chạy `npm run db:migrate` với [migration chi tiết giao](../apps/api/src/da
 | TK-60 | Trang chủ ưu tiên khách mua hoa: hoa, lứa hoa, người trồng, ghé vườn, đánh giá và mua sỉ, bản đồ. Giá sỉ và tin quá hạn không hiện. | Các mục trước đây lặp cùng một bố cục; tin cho người trồng và giá cũ làm khách mới mất tin tưởng. |
 
 Không thêm thư viện, bảng dữ liệu hay quyền. Chi tiết ở [danh mục hoa](features/catalog.md#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026).
+
+## Quyết định TK-61: cặp phông Phudu và Momo Trust Sans (01/01/2027, người dùng duyệt)
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-61 | Thay TK-01: Phudu thay Fraunces ở tiêu đề, Momo Trust Sans thay Be Vietnam Pro ở phần chữ còn lại của web. Không còn chữ nghiêng vì cả hai họ không có kiểu nghiêng. Logo giữ Fraunces và Be Vietnam Pro theo yêu cầu người dùng. | Phudu lấy từ chữ vẽ tay trên biển hiệu Việt Nam, hợp với chợ hoa và làng nghề. Momo Trust Sans làm riêng cho ví MoMo, đủ dấu tiếng Việt, bề rộng gần bằng Be Vietnam Pro nên ít làm đổi bố cục. |
+
+Hóa đơn PDF do API tạo vẫn dùng Be Vietnam Pro ([thanh toán](features/payments.md)). Các bản kế hoạch và nhật ký lát trước ngày này còn nhắc Fraunces và Be Vietnam Pro; đó là mô tả tại thời điểm viết.

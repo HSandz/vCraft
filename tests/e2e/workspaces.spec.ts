@@ -32,7 +32,7 @@ for (const [email, password, target, heading] of roles) {
         const ledger = page.getByRole('region', { name: 'Sổ vườn hôm nay' });
         const name = ledger.getByRole('heading', { level: 2 });
         await expect(name).toBeVisible();
-        await expect(name).toHaveCSS('font-family', /Fraunces/);
+        await expect(name).toHaveCSS('font-family', /Phudu/);
         await expect(ledger).not.toContainText('Chủ nhà vườn');
         await expect(ledger.getByRole('link', { name: /Toàn vườn/ })).toBeVisible();
         const priority = ledger.getByRole('heading', { level: 3 }).first();

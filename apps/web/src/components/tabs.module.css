@@ -23,9 +23,7 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font:
-    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-sm) / 1.4 var(--font-body);
   cursor: pointer;
 }
 .list button:focus-visible {

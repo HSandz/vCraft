@@ -96,9 +96,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font:
-    600 13px / 1 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 13px / 1 var(--font-body);
   letter-spacing: 0.02em;
   flex: none;
 }
@@ -317,7 +315,7 @@
 
 .threadHeader h2 {
   margin: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: 1.05rem;
   font-weight: 600;
   line-height: 1.3;

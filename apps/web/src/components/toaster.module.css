@@ -16,7 +16,7 @@
   box-shadow:
     0 14px 36px rgb(34 26 56 / 0.18),
     0 2px 6px rgb(34 26 56 / 0.08);
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
 }
 .card[data-tone='success'] {
   --tone: var(--leaf);

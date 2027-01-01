@@ -132,7 +132,7 @@
   width: 16px;
   height: 16px;
 }
-/* Thang chữ khu làm việc (docs/frontend-redesign.md §6.11): h1 32–36 px Fraunces. */
+/* Thang chữ khu làm việc (docs/frontend-redesign.md §6.11): h1 32–36 px phông tiêu đề. */
 .heading h1 {
   font-size: clamp(2rem, 1.7rem + 0.6vw, 2.25rem);
   line-height: 1.15;
@@ -140,16 +140,16 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-/* Tiêu đề trong nội dung dùng chữ giao diện, không dùng Fraunces cỡ trang công khai. */
+/* Tiêu đề trong nội dung dùng chữ giao diện, không dùng phông tiêu đề cỡ trang công khai. */
 .content h2 {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: 1.1875rem;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: 0;
 }
 .content h3 {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.4;
@@ -1288,7 +1288,8 @@
   color: var(--muted);
 }
 .tileCount {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: clamp(28px, 3vw, 34px);
   line-height: 1.1;
   color: var(--night);
@@ -1299,7 +1300,8 @@
 }
 /* Số tiền dài hơn số đếm nên nhỏ hơn một bậc để không tràn thẻ ở 360 px. */
 .tileValue {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: clamp(20px, 2.2vw, 26px);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -1435,7 +1437,7 @@
 }
 .notifDayHeading {
   margin: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);

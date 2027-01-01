@@ -50,6 +50,8 @@
   border-radius: var(--radius-control);
   display: inline-grid;
   place-items: center;
+  /* Hàng ẩn của ::after không được chia phần cao còn dư, nếu không nhãn lệch lên so với lớp trượt. */
+  align-content: center;
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--line);
@@ -333,7 +335,8 @@
   max-width: 100%;
 }
 .stampPlace {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: var(--text-base);
 }
 .xs {

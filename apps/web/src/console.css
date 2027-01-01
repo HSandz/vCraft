@@ -61,7 +61,7 @@
 }
 
 :root [data-console] :is(h1, h2, h3) {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: 0;
 }

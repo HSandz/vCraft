@@ -71,7 +71,7 @@ Lượt kiểm tra tập trung ngày 12/12/2026 đạt 31/31 ca Playwright liên
 
 Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Tọa độ sai/ngoài khu vực, lịch, tạm ngưng, vai trò và điều kiện công khai; unit test kiểm các mốc giờ mở/đóng, gom cụm ([cluster.test.ts](../../apps/web/src/features/village-map/cluster.test.ts)) và tách nhẹ ghim sát nhau ([pin-spread.test.ts](../../apps/web/src/features/village-map/pin-spread.test.ts)). Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-[map-tiles.spec.ts](../../tests/e2e/map-tiles.spec.ts) chạy với CSP production ở ba viewport: chặn một tile, cho các tile khác thành công, kiểm lỗi vẫn hiện, thử lại rồi kiểm ảnh được decode/cảnh báo biến mất. Bài kiểm tra kiểm header Referer chỉ có origin và không có lỗi CSP. Chỉ phản hồi ảnh tile được kiểm soát bằng PNG kiểm thử; API nhà vườn thật. Kết quả này không chứng minh OSM ngoài Internet đã truy cập được.
+[map-tiles.spec.ts](../../tests/e2e/map-tiles.spec.ts) chạy với CSP production ở ba viewport: chặn một tile, cho các tile khác thành công, kiểm lỗi vẫn hiện, thử lại rồi kiểm ảnh được decode/cảnh báo biến mất. Bài kiểm tra kiểm header Referer chỉ có origin và không có lỗi CSP. Chỉ phản hồi ảnh tile được kiểm soát bằng PNG kiểm thử; API nhà vườn thật. Kết quả này không chứng minh OSM ngoài Internet đã truy cập được. Ca cuộn chuột đo mức phóng thật (cấp ảnh nền cộng tỷ lệ kéo giãn lớp ảnh) thay vì riêng cấp ảnh nền, vì Leaflet chia độ cuộn theo hệ điều hành: cùng một nấc, trên Mac bản đồ phóng ít hơn trên Linux.
 
 ## Hạn chế và phần tiếp theo
 
@@ -83,7 +83,7 @@ Bộ mở rộng đưa số nhà vườn hoạt động lên 14, thêm Violet, L
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Đầu trang, chân trang dùng chung và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; các trang có chân trang vẫn giữ dấu demo từ API. Bố cục bản đồ và danh sách được cập nhật ở lát 5.
+Trang dùng token sương/đêm, phông Phudu và Momo Trust Sans tự host từ [nền chung](../../apps/web/src/style.css). Đầu trang, chân trang dùng chung và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; các trang có chân trang vẫn giữ dấu demo từ API. Bố cục bản đồ và danh sách được cập nhật ở lát 5.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 

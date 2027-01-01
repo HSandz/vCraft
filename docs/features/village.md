@@ -16,6 +16,8 @@ Chọn tháng bằng nút hoặc phím mũi tên trên [lịch hoa](../../apps/w
 
 ## Bố cục trang Làng (23/12/2026)
 
+Lời trích đầu trang, tiêu đề khung dữ kiện và giờ ở mục **Một ngày ở Tây Tựu** dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css); lời trích không còn in nghiêng ([village.module.css](../../apps/web/src/features/village/village.module.css)).
+
 Trên [dòng thời gian](../../apps/web/src/features/village/village-page.tsx), số nguồn là liên kết có tên truy cập nêu nhà xuất bản và bài viết. Mở một nguồn để xem mục tương ứng ở cuối trang, rồi dùng liên kết quay lại đúng đoạn đã đọc. [Mã nguồn và điểm quay lại](../../apps/web/src/features/village/citations.ts) tách từng vị trí trích dẫn, kể cả khi một bài được dẫn nhiều lần.
 
 [Chân trang](../../apps/web/src/components/chrome.tsx) chia đường dẫn theo nội dung. Cột **Đến Tây Tựu** có địa chỉ và chỉ đường. Dòng dưới giữ ghi công và **Nguồn ảnh & giấy phép**. Trên điện thoại, thử mở phần nguồn và quay lại đoạn trích bằng bàn phím.

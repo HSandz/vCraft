@@ -127,14 +127,10 @@
 }
 
 .dayFigure {
-  font-family: 'Fraunces', serif;
-  font-variation-settings:
-    'SOFT' 100,
-    'WONK' 0;
+  font-family: var(--font-heading);
   font-size: clamp(56px, 5.8vw, 92px);
-  font-weight: 400;
+  font-weight: 600;
   line-height: 0.94;
-  letter-spacing: -0.03em;
   color: var(--lamp);
   font-variant-numeric: tabular-nums;
 }
@@ -145,7 +141,8 @@
 }
 
 .dayUnit {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-heading);
+  font-weight: 600;
   font-size: clamp(18px, 1.8vw, 24px);
   color: var(--paper);
 }
@@ -180,10 +177,11 @@
 
 .mediaQuote {
   margin: 0;
-  font-family: 'Fraunces', serif;
-  font-style: italic;
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1.3;
+  text-wrap: balance;
   color: var(--paper);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -278,10 +276,9 @@
 
 .heroTitle {
   margin: 0;
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-heading);
   font-size: clamp(34px, 3.6vw, 52px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--night);
   max-width: 18ch;
 }
@@ -800,9 +797,7 @@
 }
 .day {
   color: var(--night);
-  font:
-    400 24px/1.35 'Fraunces',
-    serif;
+  font: 600 24px/1.35 var(--font-heading);
   margin: 0 0 4px;
 }
 .chapterDate time {
@@ -1158,8 +1153,7 @@
     line-height: 1.15;
   }
   .mediaQuote {
-    font-size: 20px;
-    -webkit-line-clamp: 2;
+    font-size: 19px;
   }
   .heroPhoto[data-portrait='true']::before {
     content: '';
