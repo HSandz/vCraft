@@ -163,7 +163,22 @@ export function senderIdentityOf(
 }
 
 /** Kiểm tra hội thoại có khớp từ khóa không dấu trên cả tên khách, tên vườn, loại việc, mã và tiêu đề. */
-export function threadMatchesFilter(thread: Thread, filter: string): boolean {
+export const disputeLabels = {
+  awaiting_vendor_response: 'Chờ vườn phản hồi',
+  under_mediation: 'Chờ điều phối',
+  resolved: 'Chờ quyết toán',
+  closed: 'Đã xử lý',
+};
+
+export function threadMatchesFilter(thread: Thread, filter: string, mode = 'all'): boolean {
+  if (mode === 'chua-doc' && !thread.unread) return false;
+  if (
+    mode === 'tranh-chap' &&
+    (thread.contextType !== 'dispute_thread' ||
+      !thread.disputeStatus ||
+      thread.disputeStatus === 'closed')
+  )
+    return false;
   const needle = fold(filter);
   if (!needle) return true;
   const shortCode = shortContextCode(thread) ?? '';
@@ -176,6 +191,7 @@ export function threadMatchesFilter(thread: Thread, filter: string): boolean {
       thread.contextCode ?? '',
       shortCode,
       thread.contextTitle ?? '',
+      thread.disputeStatus ? disputeLabels[thread.disputeStatus] : '',
       thread.lastMessage ?? '',
     ].join(' '),
   );
@@ -206,7 +222,13 @@ export function threadSourceLink(
         if (isActiveFarm) {
           return { to: `/quan-ly/don-ban-le/${thread.contextId}`, label: 'Xem đơn hàng' };
         }
-        if (isOrderAdmin) return { to: '/quan-tri/don-ban-le', label: 'Xem đơn lẻ' };
+        if (isOrderAdmin)
+          return {
+            to:
+              '/quan-tri/don-ban-le' +
+              (thread.contextCode ? '?tim=' + encodeURIComponent(thread.contextCode) : ''),
+            label: 'Xem đơn lẻ',
+          };
         return null;
       }
       if (thread.retailOrder === false) {
@@ -222,6 +244,8 @@ export function threadSourceLink(
       return null;
     case 'dispute_thread':
       if (thread.retailDispute === true) {
+        if (isActiveFarm && !isBuyer)
+          return { to: `/quan-ly/khieu-nai/ban-le/${thread.contextId}`, label: 'Xem hồ sơ' };
         if (isBuyer || isActiveFarm || isOrderAdmin) {
           return { to: `/khieu-nai/ban-le/${thread.contextId}`, label: 'Xem hồ sơ' };
         }

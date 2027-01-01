@@ -171,6 +171,9 @@
 }
 
 .lotsScope {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
   font-size: 13px;
   color: var(--muted);
   text-decoration: none;
@@ -211,7 +214,8 @@
 }
 
 .stageSeg {
-  min-inline-size: 10px;
+  min-inline-size: 1px;
+  flex-basis: 0;
   border-radius: 999px;
   background: var(--night);
 }
@@ -235,26 +239,29 @@
   background: #5a3c88;
 }
 .stageSeg[data-stage='thu-hoi'] {
-  margin-inline-start: 4px;
   background: #a92d36;
 }
 
 .stageLegend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 4px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.stageLegend .stageSeg {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  flex: 0 0 10px;
+}
 .stageLegend a {
-  display: inline-flex;
-  align-items: baseline;
+  display: flex;
+  align-items: center;
   gap: 6px;
-  min-block-size: 32px;
+  min-block-size: 44px;
   padding: 2px 4px;
   border-radius: 6px;
   color: var(--muted);
@@ -273,6 +280,7 @@
 }
 
 .stageLegend strong {
+  margin-inline-start: auto;
   color: var(--ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -570,9 +578,15 @@
   min-inline-size: 0;
 }
 .batches div a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
+}
+.batches div a:hover {
+  color: var(--link-hover);
 }
 .batches small {
   color: var(--muted);

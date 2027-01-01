@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { In, Not } from 'typeorm';
 import { invalid } from '../../common/http.js';
 import { FlowerCategory, Product, ProductVariant } from '../catalog/catalog.entities.js';
+import { acceptsNewOrders, batchCapacity, readyForDelivery } from '../traceability/batch-rules.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import type { DraftRequestDto } from './quotations.dto.js';
 import type { BidLineDto, RfqLineDto } from './rfq-lines.dto.js';
@@ -82,6 +83,8 @@ export async function validateBidLines(
   lines: RfqLine[],
   quotes: BidLineDto[],
   artisanId: string,
+  today: string,
+  deliverableOn: string,
 ) {
   const ids = new Set<string>();
   for (const quote of quotes) {
@@ -96,11 +99,23 @@ export async function validateBidLines(
       const batch = await manager.findOneBy(Batch, {
         id: quote.batchId,
         artisanId,
-        status: In(['published', 'closed']),
+        status: 'published',
       });
       const product = batch
         ? await manager.findOneBy(Product, { id: batch.productId, categoryId: line.categoryId })
         : null;
+      if (batch && (!acceptsNewOrders(batch, today) || !readyForDelivery(batch, deliverableOn)))
+        throw invalid({
+          lineItems: ['Lô đã hết hạn nhận đơn hoặc chưa thể thu hoạch vào ngày hẹn.'],
+        });
+      if (
+        batch &&
+        (batchCapacity(batch).availableQty ?? 0) <
+          quotes.filter((q) => q.batchId === batch.id).reduce((sum, q) => sum + q.maxQuantity, 0)
+      )
+        throw invalid({
+          lineItems: ['Lô chưa khai sản lượng hoặc không đủ cho tổng số lượng đã chào.'],
+        });
       if (!batch || !product || (batch.expectedUnit ?? product.unit) !== line.unit)
         throw invalid({
           lineItems: ['Lô hoa phải thuộc nhà vườn, đúng phân loại và đơn vị của dòng.'],

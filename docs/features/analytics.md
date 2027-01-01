@@ -7,6 +7,14 @@
 - Đã triển khai backend tại `apps/api/src/modules/analytics/` (`analytics-rules.ts`, `csv.ts`, `analytics.service.ts`, `analytics.controller.ts`, `analytics.module.ts`).
 - Đã triển khai frontend tại `apps/web/src/features/analytics/pages.tsx` (`/quan-ly/thong-ke` cho `artisan` và `/quan-tri/thong-ke` cho `BQL_ROLES`).
 
+## Đọc kỳ và mốc ghi nhận
+
+Chọn **12 tháng** để xem đúng 12 cột tháng theo lịch Việt Nam, từ đầu tháng cách đây 11 tháng tới hết ngày đang xem. Ví dụ mở ngày 17/11/2026 thì khoảng hiện tại từ 01/12/2025 tới 17/11/2026. Kỳ trước gồm 12 tháng trọn vẹn kết thúc ngày 30/11/2025. Với kỳ 7, 30 hoặc 90 ngày, kỳ so sánh dài bằng kỳ hiện tại và nằm ngay trước đó.
+
+[Khoảng thời gian máy chủ](../../apps/api/src/modules/analytics/analytics-rules.ts) được ghi trên [báo cáo](../../apps/web/src/features/analytics/period-info.tsx). Doanh số đã tất toán theo ngày ghi sổ giải ngân và phí, gồm phí giao nếu có và đã trừ hoàn. Bảng mặt hàng bán lẻ lấy đơn từ khi xác nhận, xếp theo ngày tạo, chỉ cộng tiền hàng và chưa trừ khoản hoàn một phần. Một đơn đang giao có thể xuất hiện ở bảng mặt hàng trước khi vào doanh số đã tất toán.
+
+Sản lượng dùng thực thu khi đã nhập. Nếu dự kiến 20 mà thực thu 0, khả dụng bằng 0. Chỉ dùng dự kiến khi chưa có số thực thu. Thử ngày đầu tháng, năm nhuận, kết quả theo ngày và xuất dữ liệu với [kiểm thử kỳ](../../tests/integration/analytics-windows.test.mjs) và [chuỗi doanh thu](../../apps/web/src/features/analytics/charts/revenue-data.test.ts).
+
 ## Mục đích và cách sử dụng
 
 - Chủ nhà vườn theo dõi doanh thu và GMV tách 3 kênh (Bán sỉ B2B, Bán lẻ & hộp mẫu, Tham quan vườn) đối chiếu trực tiếp 1:1 với `escrow_ledger` và `farm_wallets`, tỷ lệ thắng báo giá RFQ, thời gian phản hồi trung vị, tỷ lệ giao đúng hẹn, sản phẩm bán chạy, lô hàng sắp hết và tải file CSV đối soát.

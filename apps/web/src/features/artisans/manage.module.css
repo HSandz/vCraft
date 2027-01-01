@@ -292,10 +292,10 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  min-inline-size: 28px;
-  min-block-size: 28px;
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -849,7 +849,23 @@
   background: var(--tone-danger-bg);
   color: var(--ink);
 }
+.statusActions > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.statusActions > a:not([class]) {
+  font-weight: 600;
+  color: var(--link);
+}
+.statusActions > a:not([class]):hover {
+  color: var(--link-hover);
+}
 .statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
   margin-block-start: 4px;
 }
 .pauseBox {

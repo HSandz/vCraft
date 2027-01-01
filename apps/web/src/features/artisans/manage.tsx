@@ -10,7 +10,8 @@ import { Stepper } from '../../components/stepper';
 import { TabIndicator, TabLabel } from '../../components/tabs';
 import { ActionLink, Button, ConfirmDialog, Empty, Notice, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { date } from '../../lib/format';
+import { date, dateTime } from '../../lib/format';
+import { ContactRequest } from '../auth/contact-request';
 import { notify } from '../../lib/notify';
 import { useTabStrip } from '../../lib/use-active-in-view';
 import type { Category, Certificate } from '../../lib/types';
@@ -72,8 +73,9 @@ function ProfileLoader() {
             {value.status === 'active' && (
               <StatusPill status={value.status} tone={meta.previewTone} label={meta.title} />
             )}
-            {(value.status === 'active' || value.status === 'suspended') &&
-              value.review.reviewedAt && <span>Xét ngày {date(value.review.reviewedAt)}</span>}
+            {value.status === 'active' && value.review.reviewedAt && (
+              <span>Xét ngày {date(value.review.reviewedAt)}</span>
+            )}
           </span>
         )
       }
@@ -318,7 +320,10 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
   };
 
   const statusMeta = getProfileStatusMeta(profile.status);
-  const reason = profile.review.reason || profile.statusReason;
+  const reason =
+    profile.status === 'suspended'
+      ? profile.statusReason
+      : profile.review.reason || profile.statusReason;
   const hasNotes = Boolean(
     (active && reason) || (active && !profile.publicReady) || profile.pendingChangeRequest,
   );
@@ -334,11 +339,9 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           <div className={manageStyles.statusText}>
             <div className={manageStyles.statusTitleRow}>
               <h2 id="profile-status-heading">{statusMeta.title}</h2>
-              <StatusPill
-                status={profile.status}
-                tone={statusMeta.previewTone}
-                label={statusMeta.previewBadge}
-              />
+              {profile.status === 'suspended' && profile.updatedAt && (
+                <span>Cập nhật {dateTime(profile.updatedAt)}</span>
+              )}
             </div>
             {reason && (
               <p className={manageStyles.statusReason}>
@@ -346,9 +349,35 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
               </p>
             )}
             <p>{statusMeta.nextStep}</p>
+            {profile.status === 'suspended' && (
+              <>
+                <p>
+                  Nếu còn đơn đang xử lý, giữ mã đơn và nhờ Ban quản lý kiểm tra trước khi giao. Hạn
+                  xử lý vẫn tính theo từng đơn.
+                </p>
+                <div className={manageStyles.statusActions}>
+                  <ContactRequest topic="suspended_farm" />
+                  <ActionLink tone="secondary" to="/hop-thu">
+                    Mở hộp thư
+                  </ActionLink>
+                </div>
+              </>
+            )}
             {statusMeta.canResubmit && (
               <div className={manageStyles.statusActions}>
-                <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" primary />
+                <a href="#gian-hang">Sửa thông tin</a>
+                <a href="#minh-chung">Bổ sung ảnh</a>
+                {hasUnsaved ? (
+                  <Button type="button" disabled={savingAll} onClick={() => void handleSaveAll()}>
+                    Lưu trước khi nộp lại
+                  </Button>
+                ) : (
+                  <Command
+                    endpoint={ownerProfilePath + '/resubmit'}
+                    label="Nộp lại hồ sơ"
+                    primary
+                  />
+                )}
               </div>
             )}
           </div>

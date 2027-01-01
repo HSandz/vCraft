@@ -216,6 +216,36 @@
   overflow-wrap: normal;
 }
 
+.refundAmount {
+  font-size: clamp(1rem, 2.6vw, 1.25rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.refundWait {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--tone-warn-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.refundContact summary {
+  cursor: pointer;
+  color: var(--ink);
+  padding-block: 0.5rem;
+  min-height: 44px;
+  font-weight: 600;
+}
+.refundContact summary:hover {
+  color: var(--link-hover);
+}
+
+.refundContact {
+  overflow-wrap: anywhere;
+}
+
 .dateStack {
   display: inline-grid;
   gap: 2px;

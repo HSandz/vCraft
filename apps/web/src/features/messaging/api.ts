@@ -22,6 +22,7 @@ export interface Thread extends ThreadContext {
   contextCode?: string | null;
   contextTitle?: string | null;
   retailDispute?: boolean;
+  disputeStatus?: 'awaiting_vendor_response' | 'under_mediation' | 'resolved' | 'closed';
   unread: number;
   lastMessageAt?: string | null;
   /** Trích tin cuối; `null` khi tin đó đã thu hồi, chuỗi rỗng khi chỉ có ảnh hoặc thẻ. */

@@ -257,6 +257,7 @@ function DraftForm({
   const preferred = candidate?.slug === own ? undefined : candidate;
   const [scope, setScope] = useState(draft?.scope ?? (preferred ? 'targeted' : 'general'));
   const [receiveMethod, setReceiveMethod] = useState(draft?.receiveMethod ?? 'pickup');
+  const [neededOn, setNeededOn] = useState(draft?.neededOn ?? '');
   const [category, setCategory] = useState(
     draft?.categoryId ??
       sample?.categoryId ??
@@ -383,6 +384,11 @@ function DraftForm({
   const errors = { ...write.fields, ...localErrors };
   const fields = { errors, disabled: write.isPending };
   const reference = draft?.referenceProduct ?? product;
+  const deliveryMonth = Number(neededOn.slice(5, 7));
+  const outsideSeason =
+    deliveryMonth > 0 &&
+    !!reference?.seasonMonths?.length &&
+    !reference.seasonMonths.includes(deliveryMonth);
   const bundleSize =
     grade?.bundleSize ?? product?.bundleSize ?? draft?.referenceProduct?.bundleSize ?? null;
 
@@ -810,6 +816,13 @@ function DraftForm({
               name="neededOn"
               label="Ngày cần giao"
               defaultValue={draft?.neededOn}
+              onChange={(event) => setNeededOn(event.target.value)}
+              liveHint
+              hint={
+                outsideSeason
+                  ? `Tháng ${deliveryMonth} nằm ngoài mùa thường có của ${reference?.name}. Vẫn có thể hỏi giá để vườn xác nhận khả năng giao.`
+                  : undefined
+              }
             />
             <Control
               {...fields}

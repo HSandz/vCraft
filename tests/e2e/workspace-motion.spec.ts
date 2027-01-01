@@ -105,10 +105,15 @@ test.describe('cảm ứng 390 px: tự cuộn vừa đủ & ổn định tiêu 
     const afterVisibleTap = await readStrip(page, stripSel);
     expect(afterVisibleTap!.scrollLeft).toBe(0);
 
-    const baoMat = afterVisibleTap!.items.find((item) => item.text === 'Bảo mật')!;
-    const tapX = Math.min(baoMat.right - 4, afterVisibleTap!.box.right - 12);
-    await page.touchscreen.tap(tapX, baoMat.top + baoMat.height / 2);
-    await expect(page.getByRole('tab', { name: 'Bảo mật', selected: true })).toBeVisible();
+    const clipped = afterVisibleTap!.items.find(
+      (item) =>
+        item.left < afterVisibleTap!.box.right - 16 &&
+        item.right > afterVisibleTap!.box.right - afterVisibleTap!.padRight + 2,
+    )!;
+    expect(clipped).toBeDefined();
+    const tapX = Math.min(clipped.right - 4, afterVisibleTap!.box.right - 12);
+    await page.touchscreen.tap(tapX, clipped.top + clipped.height / 2);
+    await expect(page.getByRole('tab', { name: clipped.text, selected: true })).toBeVisible();
     await expect
       .poll(async () => {
         const s = await readStrip(page, stripSel);
@@ -176,12 +181,19 @@ test.describe('cảm ứng 390 px: tự cuộn vừa đủ & ổn định tiêu 
     await expect(page.locator(profileSel)).toBeVisible();
     await waitFonts(page);
     const profBefore = await readStrip(page, profileSel);
-    const nganHang = profBefore!.items.find((item) => item.text === 'Ngân hàng')!;
+    const clippedProfile = profBefore!.items.find(
+      (item) =>
+        item.left < profBefore!.box.right - 16 &&
+        item.right > profBefore!.box.right - profBefore!.padRight + 2,
+    )!;
+    expect(clippedProfile).toBeDefined();
     await page.touchscreen.tap(
-      Math.min(nganHang.right - 6, profBefore!.box.right - 12),
-      nganHang.top + nganHang.height / 2,
+      Math.min(clippedProfile.right - 6, profBefore!.box.right - 12),
+      clippedProfile.top + clippedProfile.height / 2,
     );
-    await expect(page.locator(`${profileSel} a[aria-current="page"]`)).toHaveText('Ngân hàng');
+    await expect(page.locator(`${profileSel} a[aria-current="page"]`)).toHaveText(
+      clippedProfile.text,
+    );
     await expect
       .poll(async () => {
         const s = await readStrip(page, profileSel);

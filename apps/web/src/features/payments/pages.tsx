@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FactList } from '../../components/fact-list';
 import { PanelPresence, usePanelDialog } from '../../components/panel-presence';
 import { Button, Notice, StatusPill } from '../../components/ui';
+import { paymentRefresh } from '../../lib/deadline';
 import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
@@ -13,6 +14,7 @@ import { uploadEvidence } from '../workspace/api';
 import { EvidenceField, evidenceFiles, vnd } from './commercial';
 import {
   createOrderPayment,
+  recreatePayment,
   milestones,
   providers,
   requestVatInvoice,
@@ -26,7 +28,15 @@ import {
 import styles from './commercial.module.css';
 import { InvoiceLinks } from './invoice-links';
 import { RefundReminder } from './refunds';
-import { SandboxSimulateButton, SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
+import {
+  PaymentClosed,
+  PaymentOnHold,
+  SandboxSimulateButton,
+  SepayTransferPanel,
+  usePaymentMethods,
+  usePaymentStatus,
+  ReceiptPending,
+} from './sepay-transfer';
 import { PaymentLogoPills, type PaymentLogoKind } from './payment-logo';
 
 interface Intent extends Transaction {
@@ -38,6 +48,9 @@ interface Intent extends Transaction {
 }
 interface PaymentPanelData {
   status: string;
+  serverNow: string;
+  paymentBlocked: boolean;
+  depositExpired: boolean;
   depositBps: number;
   depositDueAt: string | null;
   totalVnd: string;
@@ -51,7 +64,21 @@ interface PaymentPanelData {
 }
 
 export const useOrderPayments = (orderId: string, enabled = true) =>
-  useWorkspaceQuery<PaymentPanelData | null>(`/api/orders/${orderId}/payments`, enabled);
+  useWorkspaceQuery<PaymentPanelData | null>(`/api/orders/${orderId}/payments`, enabled, (data) => {
+    if (!data) return false;
+    const answered = new Set(data.history.map(({ intentId }) => intentId));
+    const open = data.history.filter(
+      (item) => item.status === 'initiated' && !answered.has(item.id),
+    );
+    return paymentRefresh(
+      data.serverNow,
+      [
+        data.status === 'awaiting_deposit' && !data.depositExpired ? data.depositDueAt : null,
+        ...open.filter((item) => item.type === data.due?.type).map((item) => item.expiresAt),
+      ],
+      open.some((item) => item.receipt === 'waiting'),
+    );
+  });
 
 /** Đã gửi biên lai cho khoản đang đến hạn: chưa mời trả lần nữa để khách không chuyển tiền hai lần. */
 export function receiptPending(data: PaymentPanelData | null | undefined) {
@@ -62,8 +89,13 @@ export function receiptPending(data: PaymentPanelData | null | undefined) {
   );
 }
 
-export function BuyerPaymentPanel({ orderId }: { orderId: string }) {
-  const query = useOrderPayments(orderId);
+export function BuyerPaymentPanel({
+  orderId,
+  query,
+}: {
+  orderId: string;
+  query: ReturnType<typeof useOrderPayments>;
+}) {
   return (
     <section className={workspace.panel} id="thanh-toan">
       <h2>Thanh toán và chứng từ</h2>
@@ -73,12 +105,6 @@ export function BuyerPaymentPanel({ orderId }: { orderId: string }) {
     </section>
   );
 }
-
-const needsReceipt = (item: Transaction) =>
-  item.status === 'initiated' &&
-  item.provider === 'manual_bank' &&
-  item.receipt !== 'waiting' &&
-  new Date(item.expiresAt!) > new Date();
 
 const transactionColumns: Column<Transaction>[] = [
   { key: 'type', header: 'Khoản', title: true, cell: (item) => milestones[item.type] },
@@ -123,6 +149,15 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
         ? 'sepay'
         : 'vietqr';
   const reconciling = receiptPending(data);
+  const canPay = !reconciling && !data.paymentBlocked && !data.depositExpired;
+  const needsReceipt = (item: Transaction) =>
+    item.status === 'initiated' &&
+    item.provider === 'manual_bank' &&
+    item.type === data.due?.type &&
+    item.amountVnd === data.due.amountVnd &&
+    item.receipt !== 'waiting' &&
+    !!item.expiresAt &&
+    Date.parse(item.expiresAt) > Date.parse(data.serverNow);
   return (
     <div className={styles.stack}>
       {data.needsRefundAccount && <RefundReminder />}
@@ -140,13 +175,14 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           },
         ]}
       />
-      {reconciling && (
-        <Notice title="Đang đối soát biên lai của bạn">
-          Bạn không cần chuyển lại. Đơn được giữ cho đến khi Ban quản lý kiểm tra xong và báo kết
-          quả.
+      {reconciling && <ReceiptPending />}
+      {data.paymentBlocked && <PaymentOnHold />}
+      {data.depositExpired && !reconciling && !data.paymentBlocked && (
+        <Notice tone="warning" title="Đã hết hạn đặt cọc">
+          Vui lòng không chuyển tiền theo mã cũ. Nếu đã chuyển, hãy chờ kết quả đối soát.
         </Notice>
       )}
-      {data.due && BigInt(data.due.amountVnd) > 0n && !reconciling && (
+      {data.due && BigInt(data.due.amountVnd) > 0n && canPay && (
         <form
           onSubmit={(event) =>
             create.submit(event, String(new FormData(event.currentTarget).get('provider')))
@@ -197,7 +233,7 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           rows={transactions}
           rowKey={(item) => item.id}
           rowActions={
-            transactions.some(needsReceipt)
+            !reconciling && !data.depositExpired && transactions.some(needsReceipt)
               ? (item) =>
                   needsReceipt(item) && (
                     <Button
@@ -231,27 +267,26 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
         </div>
       )}
       <PanelPresence>
-        {selection && (
-          <PaymentIntentDialog
-            key={selection.id}
-            orderId={orderId}
-            intent={selection}
-            onReplace={setSelection}
-            onClose={() => setSelection(undefined)}
-          />
-        )}
+        {selection &&
+          !data.depositExpired &&
+          (!data.paymentBlocked || selection.provider === 'manual_bank') && (
+            <PaymentIntentDialog
+              key={selection.id}
+              intent={selection}
+              onReplace={setSelection}
+              onClose={() => setSelection(undefined)}
+            />
+          )}
       </PanelPresence>
     </div>
   );
 }
 
 function PaymentIntentDialog({
-  orderId,
   intent,
   onReplace,
   onClose,
 }: {
-  orderId: string;
   intent: Intent;
   onReplace: (next: Intent) => void;
   onClose: () => void;
@@ -265,26 +300,26 @@ function PaymentIntentDialog({
       onClose={handleClose}
       aria-labelledby="payment-dialog-title"
     >
-      <IntentContent orderId={orderId} intent={intent} onReplace={onReplace} close={onClose} />
+      <IntentContent intent={intent} onReplace={onReplace} close={onClose} />
     </dialog>
   );
 }
 
 function IntentContent({
-  orderId,
   intent,
   onReplace,
   close,
 }: {
-  orderId: string;
   intent: Intent;
   onReplace: (next: Intent) => void;
   close: () => void;
 }) {
   const simulate = useWrite(
     () => simulatePayment(intent.id),
-    () => {
-      notify.success('Đã ghi nhận thanh toán.');
+    (result) => {
+      if (result.refundPending)
+        notify.warning('Khoản chuyển đang chờ đối soát hoàn. Vui lòng không chuyển thêm.');
+      else notify.success('Đã ghi nhận thanh toán.');
       close();
     },
   );
@@ -295,10 +330,43 @@ function IntentContent({
       close();
     },
   );
+  const status = usePaymentStatus(intent.id, !intent.transfer);
+  // Chỉ thẻ SePay theo dõi mã chuyển khoản, kể cả khi tạo lại mã.
+  const current = intent.transfer ? undefined : status.data;
+  const blocked = current?.paymentBlocked;
+  const expired = current?.status === 'expired';
+  const paid = current?.status === 'paid';
+  const closed = current?.paymentClosed;
+  const payable =
+    !blocked && !expired && !paid && !closed && !current?.reviewPending && !current?.receiptPending;
+  const sandboxAction = intent.sandbox && (
+    <div>
+      <SandboxSimulateButton
+        busy={simulate.isPending}
+        onClick={() => simulate.mutate()}
+        label="Mô phỏng thanh toán thành công"
+      />
+      <Feedback error={simulate.error} />
+    </div>
+  );
   return (
     <div className={styles.stack}>
       <h2 id="payment-dialog-title">{providers[intent.provider]}</h2>
-      {!intent.transfer && (
+      {blocked && <PaymentOnHold />}
+      {closed && <PaymentClosed />}
+      {current?.receiptPending && <ReceiptPending />}
+      {current?.reviewPending && !blocked && !closed && (
+        <Notice tone="warning">
+          Có khoản chuyển đang chờ đối soát. Vui lòng chờ tài chính xác minh trước khi chuyển thêm.
+        </Notice>
+      )}
+      {paid && <Notice tone="success">Đã ghi nhận thanh toán.</Notice>}
+      {expired && !closed && !current?.reviewPending && !current?.receiptPending && !blocked && (
+        <Notice tone="warning" title="Yêu cầu thanh toán đã hết hạn">
+          Đóng cửa sổ và kiểm tra lại khoản cần trả. Không chuyển tiền theo mã cũ.
+        </Notice>
+      )}
+      {payable && !intent.transfer && (
         <p>
           {vnd(intent.amountVnd)} · Mã tham chiếu <strong>{intent.paymentRef}</strong>
         </p>
@@ -308,8 +376,9 @@ function IntentContent({
           paymentId={intent.id}
           transfer={intent.transfer}
           expiresAt={intent.expiresAt}
+          sandboxAction={sandboxAction}
           recreate={async () => {
-            const next = await createOrderPayment<Intent>(orderId, intent.provider);
+            const next = await recreatePayment<Intent>(intent.id);
             onReplace(next);
             return {
               id: next.id,
@@ -322,36 +391,31 @@ function IntentContent({
           }}
         />
       )}
-      {intent.qrImage && (
+      {payable && intent.qrImage && (
         <img className={styles.qr} src={intent.qrImage} alt="Mã VietQR thanh toán đơn hàng" />
       )}
-      {intent.checkoutUrl && <a href={intent.checkoutUrl}>Mở cổng thanh toán</a>}
-      {intent.bank && (
+      {payable && intent.checkoutUrl && <a href={intent.checkoutUrl}>Mở cổng thanh toán</a>}
+      {payable && intent.bank && (
         <p>
           Ngân hàng {intent.bank.code} · Số tài khoản <strong>{intent.bank.account}</strong>
         </p>
       )}
-      {intent.provider === 'manual_bank' && (
-        <form
-          onSubmit={(event) =>
-            receipt.submit(event, evidenceFiles(new FormData(event.currentTarget), 'receipt'))
-          }
-        >
-          <EvidenceField name="receipt" label="Ảnh biên lai chuyển khoản" required />
-          <Button disabled={receipt.isPending}>Gửi biên lai riêng tư</Button>
-          <Feedback error={receipt.error} />
-        </form>
-      )}
-      {intent.sandbox && (
-        <div>
-          <SandboxSimulateButton
-            busy={simulate.isPending}
-            onClick={() => simulate.mutate()}
-            label="Mô phỏng thanh toán thành công"
-          />
-          <Feedback error={simulate.error} />
-        </div>
-      )}
+      {!paid &&
+        !closed &&
+        !expired &&
+        !current?.receiptPending &&
+        intent.provider === 'manual_bank' && (
+          <form
+            onSubmit={(event) =>
+              receipt.submit(event, evidenceFiles(new FormData(event.currentTarget), 'receipt'))
+            }
+          >
+            <EvidenceField name="receipt" label="Ảnh biên lai chuyển khoản" required />
+            <Button disabled={receipt.isPending}>Gửi biên lai riêng tư</Button>
+            <Feedback error={receipt.error} />
+          </form>
+        )}
+      {payable && !intent.transfer && sandboxAction}
       <Button type="button" tone="quiet" onClick={close}>
         Đóng
       </Button>

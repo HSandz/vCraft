@@ -6,6 +6,8 @@ Chuông hiện số tin chưa đọc. Khi mở chuông, số này đi cùng th�
 
 Màn hình dùng `QueryContent` chung: đang tải có nhãn, danh sách rỗng có giải thích và nút **Xóa bộ lọc** khi đang lọc, lỗi có nút thử lại, dữ liệu thành công hiển thị danh sách và số chưa đọc. Khi lệnh ghi đang gửi, nút đánh dấu giữ tiêu điểm và hiện trạng thái bận riêng từng dòng; lỗi được báo tại màn hình. Gặp 409, truy vấn được làm mới.
 
+Khi [lô bị thu hồi](traceability.md), [dịch vụ cảnh báo](../../apps/api/src/modules/traceability/batch-orders.ts) tìm cả đơn lẻ, phần sỉ chưa giao và chuyến giao bù còn mở. Mỗi bên nhận đường dẫn theo quyền tới đơn chịu ảnh hưởng. Khách và vườn được nhắc kiểm tra lại lịch khi lô khôi phục. Thông báo riêng `batch.restored` cho chủ vườn mở sản phẩm nếu còn tạm ẩn, hoặc mở nhật ký nếu sản phẩm không ẩn. Việc đọc tin không thay đổi trạng thái bán.
+
 ### Mẫu dòng dùng chung, nhóm ngày và bộ lọc
 
 Bảng chuông và menu **Loại** trên màn hẹp tính chiều rộng tối đa theo khung nhìn động (`100dvw`). Chúng lần lượt chừa lề của trang và 28 px để người dùng vẫn thấy các lựa chọn khi khung nhìn thu hẹp. [Kiểu bảng chuông](../../apps/web/src/features/notifications/bell.module.css) và [kiểu menu lọc](../../apps/web/src/features/notifications/page.module.css) áp dụng giới hạn này.
@@ -19,6 +21,14 @@ Bảng chuông và menu **Loại** trên màn hẹp tính chiều rộng tối �
 - Chấm tím và tiêu đề đậm cho biết tin chưa đọc. Nút đánh dấu từng dòng gửi đúng toàn bộ ID chưa đọc trong nhóm (kể cả khi tin chính đã đọc và chỉ còn tin liên quan chưa đọc), giữ tiêu điểm khi gửi và hiện trạng thái bận trên đúng dòng đó. Đã đọc chỉ là trạng thái của tin, còn việc xử lý nằm ở hồ sơ gốc.
 
 [Trang thông báo](../../apps/web/src/features/notifications/page.tsx) và [page.module.css](../../apps/web/src/features/notifications/page.module.css) nhóm thông báo một lần theo ngày Việt Nam (`Hôm nay`, `Hôm qua`, `dd/MM`) rồi mới gom theo hồ sơ (`groupNotificationsByDayAndRecord`), không bao giờ lặp tiêu đề ngày. Ba tab chính (`Tất cả`, `Chưa đọc (<số>)`, `Cần xem`) luôn nằm trọn trong vùng nhìn kể cả ở 320 px; bộ lọc theo loại (`Đơn hàng`, `Báo giá`, `Thanh toán`, `Tin nhắn`, `Khiếu nại`, `Khác`) nằm trong nút menu **Loại** kèm số đếm và thẻ xóa nhanh, tránh dải chip bị cắt ở mép màn hình. Nút **Đánh dấu tất cả đã đọc** (`Button` kiểu `secondary`) nằm ở góc phải tiêu đề và hiển thị toast xác nhận sau khi hoàn tất. Kiểm thử đơn vị nằm tại [grouping.test.ts](../../apps/web/src/features/notifications/grouping.test.ts) và [notification-filters.spec.ts](../../apps/api/src/modules/notifications/notification-filters.spec.ts).
+
+## Theo việc từ thông báo
+
+Khi đơn COD sẵn sàng hoặc khoản trả trước được xác nhận, người phụ trách vườn nhận liên kết tới đơn lẻ. Khách báo chưa nhận hàng sẽ báo cho vườn và điều phối. Nếu chưa được tiếp nhận sau 24 giờ, điều phối được nhắc một lần. Khi tiếp nhận, khách nhận lại tình trạng xác minh. [Xử lý báo chưa nhận](../../apps/api/src/modules/retail/retail.service.ts) kiểm tra trạng thái và phiên bản đơn, tránh gửi lặp khi hai người cùng tiếp nhận.
+
+Khi thu hồi lô hoặc khôi phục, [truy vấn giao dịch đang mở](../../apps/api/src/modules/traceability/batch-orders.ts) xác định các bên theo đơn. Thông báo mở khiếu nại sỉ trỏ tới đúng ID hồ sơ; thông báo hủy chuyến, giao hỏng hoặc đối chiếu gắn `#chuyen-…` trên đơn, còn cảnh báo hủy chuyến gửi người giao dẫn trực tiếp tới `/giao-hang?chuyen=…`. Thông báo xử lý vé dẫn tới buổi và mã cần tìm. Yêu cầu liên hệ về dữ liệu chỉ đến người quản trị phù hợp. [Bộ lọc cần xem](../../apps/api/src/modules/notifications/notification-filters.ts) tách việc theo vai trò. Nút đánh dấu đã đọc độc lập với vùng mở việc trên một dòng.
+
+Có thể thử báo chưa nhận bằng tài khoản khách rồi mở thông báo dưới vai điều phối. [Kiểm thử đơn lẻ](../../tests/integration/retail-cancellation.test.mjs) kiểm tra thông báo, tiếp nhận và tác vụ nhắc. [Kiểm thử tài khoản](../../tests/integration/auth-artisans.test.mjs) kiểm tra đúng nơi nhận hỗ trợ.
 
 ## Luồng frontend và API
 

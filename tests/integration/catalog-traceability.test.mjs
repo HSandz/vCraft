@@ -125,6 +125,119 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect(noBundle.body.fields.bundleSize).toBeDefined();
   });
 
+  it('sắp toàn vườn trước khi chia trang, tính biến thể hoạt động và chọn đúng sản phẩm cho lô', async () => {
+    const marker = uniq('xep');
+    const ids = [];
+    for (let i = 0; i < 21; i++) {
+      const made = await a.client.post('/api/my/products', {
+        categoryId: category.id,
+        form: 'cut',
+        description: 'Mô tả lứa hoa dùng kiểm tra thứ tự.',
+        unit: 'canh',
+        name: (i === 0 ? 'Cúc vàng' : 'Zinnia ' + String(i).padStart(2, '0')) + ' ' + marker,
+        referencePrice: i === 0 ? 300000 : 8000 + i,
+        wholesaleEnabled: i > 0,
+        retailEnabled: true,
+        retailPrice: 5000 + i,
+      });
+      expect(made.status).toBe(201);
+      ids.push(made.body.id);
+    }
+    for (const [i, qty, isActive] of [
+      [0, 5, true],
+      [0, 4, true],
+      [20, 7, true],
+      [20, 100, false],
+    ]) {
+      const res = await a.client.post(`/api/my/products/${ids[i]}/variants`, {
+        label: 'Cành dài',
+        sku: 'TEST-' + qty,
+        unit: 'canh',
+        stockQty: qty,
+        isActive,
+      });
+      expect(res.status).toBe(201);
+    }
+    const sorted = async (sort, dir, page) => {
+      const response = await a.client.get(
+        `/api/my/products?q=${marker}&sort=${sort}&dir=${dir}&page=${page}`,
+      );
+      expect(response.status).toBe(200);
+      expect(response.body.total).toBe(21);
+      return response.body.items.map((p) => p.id);
+    };
+    for (const field of ['name', 'price', 'status', 'stock']) {
+      const asc = [...(await sorted(field, 'asc', 1)), ...(await sorted(field, 'asc', 2))];
+      const desc = [...(await sorted(field, 'desc', 1)), ...(await sorted(field, 'desc', 2))];
+      expect(desc).toEqual([...asc].reverse());
+      expect(new Set(asc)).toEqual(new Set(ids));
+      if (field === 'stock') expect(desc.slice(0, 2)).toEqual([ids[0], ids[20]]);
+      else expect(asc).toEqual(ids);
+    }
+    expect((await a.client.get('/api/my/products?sort=unknown')).status).toBe(422);
+    expect((await a.client.get('/api/my/products?dir=invalid')).status).toBe(422);
+    expect((await b.client.get(`/api/my/products/${ids[0]}`)).status).toBe(403);
+    const data = {
+      productId: ids[0],
+      name: 'Lứa vàng ' + marker,
+      startDate: day(ctx.clock, -2),
+      expectedHarvestOn: day(ctx.clock, 5),
+    };
+    expect((await b.client.post('/api/my/batches', data)).status).toBe(422);
+    expect(
+      (await a.client.post('/api/my/batches', { ...data, saleEndsOn: day(ctx.clock, -3) })).status,
+    ).toBe(422);
+    const lot = await a.client.post('/api/my/batches', { ...data, saleEndsOn: day(ctx.clock, 3) });
+    expect(lot.body).toMatchObject({
+      productId: ids[0],
+      productUnit: 'canh',
+      saleEndsOn: day(ctx.clock, 3),
+    });
+    await a.client.post('/api/my/batches', {
+      ...data,
+      name: 'Lứa tím ' + marker,
+      expectedHarvestOn: day(ctx.clock, 2),
+    });
+    for (const path of ['/api/my/batches', '/api/my/batches/board']) {
+      const lots = async (sort) =>
+        (await a.client.get(`${path}?q=${marker}&sort=${sort}`)).body.items.map((l) => l.id);
+      expect((await lots('harvest'))[1]).toBe(lot.body.id);
+      expect((await lots('sale'))[0]).toBe(lot.body.id);
+      expect((await lots('name'))[1]).toBe(lot.body.id);
+    }
+  });
+
+  it('sửa ngày bắt đầu phải giữ đúng thứ tự ngày nhận đơn, ngày thu và mốc đã lưu', async () => {
+    const body = { name: 'Lứa giữ mốc lịch', startDate: day(ctx.clock, -8) };
+    const lot = await a.client.post('/api/my/batches', {
+      ...body,
+      productId: a.product.id,
+      expectedHarvestOn: day(ctx.clock, -4),
+      saleEndsOn: day(ctx.clock, -5),
+    });
+    expect(lot.status).toBe(201);
+    const path = '/api/my/batches/' + lot.body.id;
+    const update = (fields) => a.client.put(path, { ...body, ...fields });
+    const invalidSale = await update({ startDate: day(ctx.clock, -4) });
+    expect(invalidSale.status).toBe(422);
+    expect(invalidSale.body.fields.saleEndsOn).toBeDefined();
+    const invalidHarvest = await update({ startDate: day(ctx.clock, -3), saleEndsOn: null });
+    expect(invalidHarvest.status).toBe(422);
+    expect(invalidHarvest.body.fields.expectedHarvestOn).toBeDefined();
+    const first = day(ctx.clock, -7);
+    expect(
+      (await addMilestone(a.client, lot.body.id, { stage: 'Xuống giống', doneOn: first })).status,
+    ).toBe(201);
+    const invalidStart = await update({ startDate: day(ctx.clock, -6) });
+    expect(invalidStart.status).toBe(422);
+    expect(invalidStart.body.fields.startDate[0]).toContain(first);
+    expect((await update({ startDate: first })).body).toMatchObject({
+      startDate: first,
+      expectedHarvestOn: day(ctx.clock, -4),
+      saleEndsOn: day(ctx.clock, -5),
+    });
+  });
+
   it('NT-ART-02-4, NT-SEC-01-4, NT-TRC-01-4: nhà vườn A không sửa được sản phẩm, lô, mốc hay ảnh của B', async () => {
     const attempts = [
       a.client.put(`/api/my/products/${b.product.id}`, {
@@ -151,6 +264,28 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     const image = unchanged.images[0];
     expect((await a.client.delete(`/api/media/${image.id}`)).status).toBe(403);
     expect((await a.client.patch(`/api/media/${image.id}`, { alt: 'x' })).status).toBe(403);
+  });
+
+  it('giữ ảnh cuối của sản phẩm đang hiển thị khi hai người xóa cùng lúc', async () => {
+    const { product, client } = await makeArtisan(ctx, admin);
+    const detail = async () => (await client.get('/api/my/products/' + product.id)).body;
+    const uploadResult = await upload(client, 'product', product.id, [
+      await jpeg('goc-thu-hai.jpg', { width: 400, height: 300 }),
+    ]);
+    expect(uploadResult.status).toBe(201);
+    const { images } = await detail();
+    expect(images).toHaveLength(2);
+    const removed = await Promise.all(
+      images.map((image) => client.delete('/api/media/' + image.id)),
+    );
+    expect(removed.map((r) => r.status).sort()).toEqual([204, 422]);
+    const after = await detail();
+    expect(after.status).toBe('visible');
+    expect(after.images).toHaveLength(1);
+    expect((await client.post('/api/my/products/' + product.id + '/hide')).status).toBe(200);
+    expect((await client.delete('/api/media/' + after.images[0].id)).status).toBe(204);
+    const show = await client.post('/api/my/products/' + product.id + '/show');
+    expect(show.body.code).toBe('PRODUCT_NOT_READY');
   });
 
   it('NT-MED-01-1/2: tải 10 ảnh một lần và sắp xếp lại; ảnh lớn được thu nhỏ ở backend', async () => {
@@ -530,6 +665,15 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect((await anon.get(`/api/products/${b.product.slug}`)).status).toBe(404);
     expect((await admin.post(`/api/admin/batches/${b.batch.id}/restore`)).status).toBe(200);
     expect((await anon.get(`/api/trace/${b.batch.code}`)).body.status).toBe('closed');
+    expect((await anon.get(`/api/products/${b.product.slug}`)).status).toBe(404);
+    const notices = (await b.client.get('/api/notifications')).body.items;
+    expect(notices).toContainEqual(
+      expect.objectContaining({
+        type: 'batch.restored',
+        link: `/quan-ly/san-pham?id=${b.product.id}`,
+        body: expect.stringContaining('vẫn tạm ẩn'),
+      }),
+    );
   });
 
   it('NT-BUY-01-1/5, QT-SP-05/07: lọc theo phân loại và nhà vườn kết hợp; sản phẩm Nháp và Tạm ẩn không lộ; tối đa 24 mỗi trang', async () => {
@@ -842,8 +986,8 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
       'xuong-giong': 101,
       'cham-soc': 100,
       no: 0,
-      'thu-hoach': 0,
-      'da-ban': 331,
+      'thu-hoach': 80,
+      'da-ban': 251,
       'thu-hoi': 89,
     };
     const board = await farm.client.get('/api/my/batches/board');
@@ -860,7 +1004,7 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     // Payload bị chặn: không đọc cột văn bản lớn và không vượt vài trăm KB dù vườn có 721 lô.
     expect(board.body.items.every((item) => !('story' in item))).toBe(true);
     expect(JSON.stringify(board.body).length).toBeLessThan(250_000);
-    // Lô đã giao có mốc Chăm sóc nằm cả trong 200 thẻ đầu lẫn ngoài đó đều tính Đã bán (cùng một quy tắc).
+    // Lô giao 5/10 ở cả trong và ngoài 200 thẻ đầu vẫn thuộc nhóm Thu hoạch.
     const deliveredInCards = board.body.items.filter(
       (item) => item.status === 'published' && item.deliveredQty > 0,
     );
@@ -882,7 +1026,18 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect(revoked.body.stageCounts['thu-hoi']).toBe(89);
     const published = await farm.client.get('/api/my/batches/board?status=published');
     expect(published.body.total).toBe(181);
-    expect(published.body.stageCounts['da-ban']).toBe(80);
+    expect(published.body.stageCounts['da-ban']).toBe(0);
+    expect(published.body.stageCounts['thu-hoach']).toBe(80);
+    const matching = await farm.client.get(
+      '/api/my/batches?status=available&unit=canh&q=' + encodeURIComponent('du lieu nhe 351'),
+    );
+    expect(matching.status, JSON.stringify(matching.body)).toBe(200);
+    expect(matching.body.total).toBe(1);
+    expect(matching.body.items[0]).toMatchObject({
+      availableQty: 5,
+      acceptsNewOrders: true,
+      deliveredQty: 5,
+    });
     expect(published.body.stageCounts['cham-soc']).toBe(100);
     expect(published.body.stageCounts['xuong-giong']).toBe(1);
   });

@@ -87,12 +87,14 @@ export function AdminAccountsPage() {
 }
 function Accounts() {
   const { params, setParams, page } = useListParams();
+  const accountId = params.get('ma');
   const search = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
   const role = params.get('vai-tro') ?? '';
   const [roleDraft, setRoleDraft] = useSyncedState(role);
 
   const filters = new URLSearchParams({ page: String(page) });
+  if (accountId) filters.set('id', accountId);
   if (search) filters.set('q', search);
   if (status) filters.set('status', status);
   if (role) filters.set('role', role);
@@ -104,6 +106,7 @@ function Accounts() {
     setParams(next);
   };
   const chips = [
+    ...(accountId ? [{ key: 'ma', label: 'Tài khoản cần liên hệ', onRemove: without('ma') }] : []),
     ...(search ? [{ key: 'q', label: `Từ khóa: ${search}`, onRemove: without('tim') }] : []),
     ...(status
       ? [

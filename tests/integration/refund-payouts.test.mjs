@@ -388,14 +388,39 @@ describe('Khép khoản hoàn tiền, hàng chờ tài chính và quyền riêng
       const who = await makeBuyer(ctx, 'late-receipt');
       const sale = await order(who);
       const bare = await order(who);
+      const payPath = `/api/orders/${sale.id}/payments`;
+      const earlier = await write(who.client, payPath, { provider: 'vietqr' });
+      expect(earlier.status).toBe(201);
+      const before = (await who.client.get('/api/my/buyer-dashboard')).body;
+      expect(before.serverNow).toBe(ctx.clock.now().toISOString());
+      expect(before.deposits.find((d) => d.id === sale.id).dueAt).toBe(earlier.body.expiresAt);
       const intent = await send(who, sale);
+      const receiptOrders = async () =>
+        (await who.client.get('/api/my/buyer-dashboard')).body.receipts.map((r) => r.id);
+      expect(await receiptOrders()).toEqual([sale.id]);
+      const oldCode = `/api/payments/${earlier.body.id}/status`;
+      expect((await who.client.get(oldCode)).body).toMatchObject({
+        status: 'pending',
+        receiptPending: true,
+      });
+      expect((await panel(who, sale)).history.every((row) => row.checkoutJson === null)).toBe(true);
+      expect(await write(who.client, payPath, { provider: 'vnpay' })).toMatchObject({
+        status: 409,
+        body: { code: 'RECEIPT_PENDING' },
+      });
       expect(await invited(who)).toEqual([bare.id]);
       await later(26 * HOUR, who);
       await ctx.sweep();
       expect(await status(who, sale)).toBe('awaiting_deposit');
       expect(await status(who, bare)).toBe('cancelled');
+      expect(await receiptOrders()).toEqual([sale.id]);
       expect(await waiting()).toContain(intent.id);
-      expect((await panel(who, sale)).history.find((row) => row.id === intent.id)).toMatchObject({
+      const latePanel = await panel(who, sale);
+      expect(latePanel).toMatchObject({
+        serverNow: ctx.clock.now().toISOString(),
+        depositExpired: true,
+      });
+      expect(latePanel.history.find((row) => row.id === intent.id)).toMatchObject({
         receipt: 'waiting',
         receiptRejectReason: null,
       });
@@ -405,6 +430,11 @@ describe('Khép khoản hoàn tiền, hàng chờ tài chính và quyền riêng
       expect(done.body, JSON.stringify(done.body)).toMatchObject({ duplicate: false });
       expect((await write(finance.client, verify)).body).toMatchObject({ duplicate: true });
       expect(await status(who, sale)).toBe('in_production');
+      expect(await receiptOrders()).toEqual([]);
+      expect((await who.client.get(oldCode)).body).toMatchObject({
+        paymentClosed: true,
+        receiptPending: false,
+      });
       expect(await waiting()).not.toContain(intent.id);
     });
 
@@ -413,6 +443,9 @@ describe('Khép khoản hoàn tiền, hàng chờ tài chính và quyền riêng
       const sale = await order(who);
       const intent = await send(who, sale);
       expect((await write(who.client, `/api/orders/${sale.id}/cancel`)).status).toBeLessThan(300);
+      expect((await who.client.get('/api/my/buyer-dashboard')).body.receipts).toMatchObject([
+        { id: sale.id },
+      ]);
       expect(await waiting()).toContain(intent.id);
       const verify = `/api/admin/payments/${intent.id}/verify`;
       const before = (await queue()).total;

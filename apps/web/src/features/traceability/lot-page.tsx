@@ -13,6 +13,7 @@ import { useHeroHeader } from '../../lib/header-mode';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../lib/api';
 import { getTrace, type Trace } from './api';
+import { lotSaleIssue } from './lot-sale';
 import { lotNameParts } from './lot-name';
 import { TraceError } from './trace-error';
 import { getArtisan } from '../artisans/api';
@@ -131,24 +132,26 @@ function LotContent({ trace: t }: { trace: Trace }) {
     ...productQuery(t.product.slug ?? ''),
     enabled: Boolean(t.product.slug),
   });
-  const productPrice =
-    relatedProduct.data?.retailOffer?.price ?? relatedProduct.data?.referencePrice ?? null;
-  const productUnit =
-    relatedProduct.data?.retailOffer?.unit ??
-    relatedProduct.data?.unit ??
-    t.expectedUnit ??
-    t.product.unit;
-  const lotUnitKey = t.expectedUnit ?? t.product.unit;
-  const hasRetailPurchase = Boolean(
-    t.id &&
-    t.product.slug &&
-    (t.availableQty ?? 0) > 0 &&
-    relatedProduct.data &&
-    (relatedProduct.data.variants ?? []).some(
-      (variant) =>
-        variant.unit === lotUnitKey && retailPriceOf(relatedProduct.data!, variant) !== null,
-    ),
-  );
+  const [chosenVariant, setChosenVariant] = useState<string>();
+  const product = relatedProduct.data;
+  const unit = t.expectedUnit ?? t.product.unit;
+  const variants = product
+    ? (product.variants ?? []).filter((v) => v.unit === unit && retailPriceOf(product, v) !== null)
+    : [];
+  const selected =
+    variants.find((v) => v.id === chosenVariant) ??
+    variants.find((v) => v.stockQty > 0) ??
+    variants[0];
+  const productPrice = selected && product ? retailPriceOf(product, selected) : null;
+  const issue = lotSaleIssue(t);
+  const hasRetailPurchase =
+    !issue && !!selected && !!product && (product.retailAvailable ?? product.canTransact) !== false;
+  const harvest =
+    t.harvestedQty !== null && t.harvestedQty > 0
+      ? 'Đã thu hoạch'
+      : t.expectedHarvestOn
+        ? 'Dự kiến thu ' + date(t.expectedHarvestOn)
+        : null;
 
   // Khi lô có nhiều hơn 4 mốc, cuộn ngang thanh mốc tới mốc đang chọn mà không cuộn trang.
   useLayoutEffect(() => {
@@ -465,16 +468,30 @@ function LotContent({ trace: t }: { trace: Trace }) {
                     Sản phẩm liên quan{name.spec ? ` · ${name.spec}` : ''}
                   </p>
                   <p className={styles.productValue}>
-                    {productPrice !== null
-                      ? `${money(productPrice)} / ${unitName[productUnit] ?? productUnit}`
+                    {hasRetailPurchase && productPrice !== null
+                      ? `${money(productPrice)} / ${qtyUnit} · ${selected?.label}`
                       : t.product.name}
                   </p>
                 </div>
               </div>
-              <Link to={`/hoa/${t.product.slug}`} className={styles.productBtn}>
+              {hasRetailPurchase && (
+                <a className={styles.productBtn} href="#mua-tu-lo">
+                  Mua từ lô này
+                </a>
+              )}
+              <Link
+                to={`/hoa/${t.product.slug}`}
+                className={hasRetailPurchase ? styles.endProductLink : styles.productBtn}
+              >
                 Xem sản phẩm
                 <Icon name="arrowRight" />
               </Link>
+              {(issue || hasRetailPurchase) && (
+                <p className={styles.lotSaleHint}>
+                  {issue ??
+                    [harvest, 'Dự kiến giao ' + date(t.deliveryOn)].filter(Boolean).join(' · ')}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -533,7 +550,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <>
                 <dt>Tồn khả dụng</dt>
                 <dd>
-                  Còn lại {t.availableQty.toLocaleString('vi-VN')} {qtyUnit}
+                  Chưa phân bổ {t.availableQty.toLocaleString('vi-VN')} {qtyUnit}
                   {t.reservedQty > 0 ? ` (đã giữ ${t.reservedQty.toLocaleString('vi-VN')})` : ''}
                 </dd>
               </>
@@ -695,8 +712,13 @@ function LotContent({ trace: t }: { trace: Trace }) {
             </div>
           </div>
 
-          {hasRetailPurchase && t.id && t.product.slug ? (
-            <div className={styles.endBuyBlock} aria-labelledby="lot-buy-heading">
+          {hasRetailPurchase && t.id && t.product.slug && product && selected ? (
+            <div
+              id="mua-tu-lo"
+              tabIndex={-1}
+              className={styles.endBuyBlock}
+              aria-labelledby="lot-buy-heading"
+            >
               <div className={styles.endBuyHead}>
                 {t.product.image && (
                   <div className={styles.endBuyThumb}>
@@ -706,18 +728,10 @@ function LotContent({ trace: t }: { trace: Trace }) {
                 <div className={styles.endBuyMeta}>
                   <h3 id="lot-buy-heading">Mua hoa từ lứa này</h3>
                   <p>
-                    {productPrice !== null && (
-                      <strong>
-                        {money(productPrice)} / {unitName[productUnit] ?? productUnit}
-                      </strong>
-                    )}
-                    {t.availableQty !== null && (
-                      <span>
-                        {productPrice !== null ? ' · ' : ''}Còn{' '}
-                        {t.availableQty.toLocaleString('vi-VN')} {qtyUnit}
-                      </span>
-                    )}
+                    <strong>{t.code}</strong>
+                    {harvest ? ' · ' + harvest : ''}
                   </p>
+                  <p>{t.cutoffHint}</p>
                 </div>
                 <Link className={styles.endProductLink} to={`/hoa/${t.product.slug}`}>
                   Xem sản phẩm
@@ -725,7 +739,14 @@ function LotContent({ trace: t }: { trace: Trace }) {
                 </Link>
               </div>
               <div className={styles.endBuyForm}>
-                <BuyFromBatch slug={t.product.slug} batchId={t.id} unit={lotUnitKey} />
+                <BuyFromBatch
+                  product={product}
+                  batchId={t.id}
+                  batchAvailable={t.availableQty ?? 0}
+                  variant={selected}
+                  variants={variants}
+                  onSelect={setChosenVariant}
+                />
               </div>
             </div>
           ) : (
@@ -734,11 +755,17 @@ function LotContent({ trace: t }: { trace: Trace }) {
                 <div className={styles.endBuyMeta}>
                   <h3>{t.product.name}</h3>
                   <p>
-                    {(t.availableQty ?? 0) <= 0
-                      ? 'Lứa hoa hiện không còn tồn bán lẻ.'
-                      : 'Xem thêm quy cách bán lẻ hoặc yêu cầu báo giá sỉ tại trang sản phẩm.'}
+                    {issue ??
+                      (relatedProduct.isPending
+                        ? 'Đang tải quy cách bán lẻ…'
+                        : 'Xem thêm quy cách bán lẻ hoặc yêu cầu báo giá sỉ tại trang sản phẩm.')}
                   </p>
                 </div>
+                {relatedProduct.isError && (
+                  <Button type="button" onClick={() => void relatedProduct.refetch()}>
+                    Thử tải lại quy cách
+                  </Button>
+                )}
                 <ActionLink to={`/hoa/${t.product.slug}`} tone="secondary">
                   Xem sản phẩm hoa
                 </ActionLink>

@@ -29,6 +29,57 @@ export function usePaymentMethods(enabled = true) {
 }
 
 const POLL_MS = 4000;
+
+export function usePaymentStatus(paymentId: string, enabled = true) {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ['payment-status', paymentId],
+    enabled,
+    queryFn: ({ signal }) => fetchPaymentStatus(paymentId, signal),
+    refetchInterval: (query) =>
+      query.state.data?.status === 'paid' ||
+      query.state.data?.status === 'expired' ||
+      query.state.data?.paymentClosed
+        ? false
+        : POLL_MS,
+    refetchIntervalInBackground: false,
+  });
+  const finished = query.data?.status === 'paid' || query.data?.paymentClosed;
+  const receiptPending = query.data?.receiptPending;
+  useEffect(() => {
+    if (enabled && (finished || receiptPending)) {
+      // Đồng bộ cả đơn hàng, vé và giỏ khi tiền về hoặc yêu cầu không còn áp dụng.
+      void client.invalidateQueries({ predicate: (item) => item.queryKey[0] !== 'payment-status' });
+    }
+  }, [client, enabled, finished, paymentId, receiptPending]);
+  return query;
+}
+
+export function PaymentClosed() {
+  return (
+    <Notice tone="warning" title="Yêu cầu thanh toán không còn áp dụng">
+      Không chuyển tiền theo mã này. Kiểm tra lại trạng thái và số tiền còn phải trả trước khi tiếp
+      tục.
+    </Notice>
+  );
+}
+
+export function PaymentOnHold() {
+  return (
+    <Notice tone="warning" title="Tạm dừng thanh toán">
+      Một lô trong lần đặt này bị thu hồi. Vui lòng không chuyển thêm tiền và chờ điều phối xác
+      minh. Nếu đã chuyển, hãy chờ kết quả đối soát.
+    </Notice>
+  );
+}
+
+export function ReceiptPending() {
+  return (
+    <Notice title="Đang đối soát biên lai của bạn">
+      Bạn không cần chuyển lại. Đơn được giữ cho đến khi Ban quản lý kiểm tra xong và báo kết quả.
+    </Notice>
+  );
+}
 const RING_RADIUS = 18;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -157,7 +208,6 @@ export function SepayTransferPanel({
   paidActions?: ReactNode;
   sandboxAction?: ReactNode;
 }) {
-  const client = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
   const [override, setOverride] = useState<{
     baseId: string;
@@ -176,22 +226,14 @@ export function SepayTransferPanel({
   const initialSpanSec = active.spanSec;
   const announcedPaid = useRef<string | null>(null);
 
-  const status = useQuery({
-    queryKey: ['payment-status', active.id],
-    queryFn: ({ signal }) => fetchPaymentStatus(active.id, signal),
-    refetchInterval: (query) =>
-      query.state.data?.status === 'paid' || query.state.data?.status === 'expired'
-        ? false
-        : POLL_MS,
-    refetchIntervalInBackground: false,
-  });
+  const status = usePaymentStatus(active.id);
   const state = status.data?.status ?? 'pending';
 
   useEffect(() => {
-    if (state !== 'pending') return;
+    if (state !== 'pending' || status.data?.paymentClosed) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [state]);
+  }, [state, status.data?.paymentClosed]);
 
   useEffect(() => {
     if (state !== 'paid' || announcedPaid.current === active.id) return;
@@ -200,8 +242,6 @@ export function SepayTransferPanel({
       id: `payment-paid-${active.id}`,
       description: `Khoản ${vnd(active.transfer.amountVnd)} đã được đối soát tự động.`,
     });
-    // Đơn hàng, vé và giỏ ở các trang khác đã đổi trạng thái: làm mới dữ liệu đang hiển thị.
-    void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'payment-status' });
     onPaid?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi chuyển sang đã thanh toán
   }, [state, active.id]);
@@ -291,11 +331,17 @@ export function SepayTransferPanel({
     },
   ];
 
+  if (status.data?.paymentBlocked) return <PaymentOnHold />;
+  if (status.data?.receiptPending) return <ReceiptPending />;
+  if (status.data?.paymentClosed && !(expired && rebookTo)) return <PaymentClosed />;
   if (expired) {
     return (
       <div className={styles.expiredBox}>
         <Notice tone="warning" title="Yêu cầu thanh toán đã hết hạn">
-          Đừng chuyển khoản theo mã cũ nữa. Hãy tạo yêu cầu thanh toán mới để tiếp tục.
+          Không chuyển khoản theo mã cũ.{' '}
+          {rebookTo
+            ? 'Hãy chọn lại khung giờ còn chỗ.'
+            : 'Hãy tạo yêu cầu thanh toán mới để tiếp tục.'}
         </Notice>
         {recreateMutation.isError && (
           <p className={styles.errorText} role="alert">
@@ -398,7 +444,7 @@ export function SepayTransferPanel({
             role="status"
           >
             {status.data?.reviewPending ? (
-              'Đã nhận một khoản chuyển khoản nhưng số tiền không khớp; bộ phận tài chính sẽ đối soát và hoàn tiền. Bạn có thể chuyển lại đúng số tiền.'
+              'Có khoản chuyển cần đối soát, có thể do số tiền không khớp hoặc mã đã hết hiệu lực. Vui lòng chờ tài chính xác minh trước khi chuyển thêm.'
             ) : (
               <>
                 <span className={styles.pulseDot} aria-hidden="true" />

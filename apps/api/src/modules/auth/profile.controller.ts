@@ -17,7 +17,13 @@ import { CurrentUser, Public, Roles } from './auth.decorators.js';
 import { AnonymizeAccountDto } from './auth.dto.js';
 import { SESSION_COOKIE, type AuthUser } from './auth.types.js';
 import { EmailVerificationService } from './email-verification.service.js';
-import { AddressDto, BusinessProfileDto, ProfileDto, VerifyEmailDto } from './profile.dto.js';
+import {
+  AddressDto,
+  BusinessProfileDto,
+  ContactRequestDto,
+  ProfileDto,
+  VerifyEmailDto,
+} from './profile.dto.js';
 import { PrivacyService } from './privacy.service.js';
 import { ProfileService } from './profile.service.js';
 import { HOUR, RateLimited } from './rate-limit.js';
@@ -104,6 +110,15 @@ export class ProfileController {
   @HttpCode(204)
   confirm(@Body() dto: VerifyEmailDto) {
     return this.verification.confirm(dto.token);
+  }
+
+  @Roles('member')
+  @RateLimited({ scope: 'contact-request', by: 'account', limit: 4, windowMs: HOUR })
+  @Idempotent(true)
+  @Post('me/contact-request')
+  @HttpCode(200)
+  contactRequest(@CurrentUser() user: AuthUser, @Body() dto: ContactRequestDto) {
+    return this.profile.contactRequest(user, dto.topic);
   }
 
   @Get('me/privacy-export')

@@ -79,6 +79,9 @@ export class Batch {
   @Column({ type: 'date', nullable: true })
   expectedHarvestOn!: string | null;
 
+  @Column({ type: 'date', nullable: true })
+  saleEndsOn!: string | null;
+
   @Column({ type: 'text', nullable: true })
   story!: string | null;
 

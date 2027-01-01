@@ -75,7 +75,7 @@ export class MyProductsController {
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: MyProductQuery) {
-    return this.catalog.listMine(user, { status: query.status, q: query.q, page: query.page ?? 1 });
+    return this.catalog.listMine(user, { ...query, page: query.page ?? 1 });
   }
 
   @Post()

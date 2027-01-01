@@ -9,6 +9,10 @@ export const responseTime = (minutes: number) =>
     : minutes < 60
       ? `${Math.round(minutes)} phút`
       : `${Math.round(minutes / 60)} giờ`;
+export function bundleNote(unit: string, size: number | null | undefined) {
+  return unit === 'bo' && size ? ` · 1 bó = ${size} cành` : '';
+}
+
 export const unitName: Record<string, string> = {
   canh: 'cành',
   cay: 'cây',

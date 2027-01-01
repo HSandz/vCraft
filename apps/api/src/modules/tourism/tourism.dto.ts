@@ -134,6 +134,10 @@ export class UpdateSlotDto {
 }
 
 export class BookTourDto {
+  @IsOptional()
+  @Matches(/^[1-9][0-9]{0,17}$/, { message: 'Tổng tiền vé phải là số nguyên dương.' })
+  expectedTotalVnd?: string;
+
   @Type(() => Number)
   @IsInt({ message: 'Số lượng khách phải là số nguyên.' })
   @Min(1, { message: 'Cần ít nhất 1 khách.' })

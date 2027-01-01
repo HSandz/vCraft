@@ -287,7 +287,20 @@ test('đăng ký: validation trước gửi; lỗi email 422 giữ nội dung v�
   await page.getByLabel('Email', { exact: true }).fill('KHACHMUA1@demo.vbloom.example');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
   await page.getByLabel('Họ và tên', { exact: true }).fill('Nguyễn Thử Nghiệm');
-  await page.getByRole('checkbox', { name: /Nghị định 13/ }).check();
+  const consent = page.getByRole('checkbox', { name: /Nghị định 13/ });
+  const read = page.getByRole('button', { name: /Đọc cách xử lý dữ liệu/ });
+  await read.press('Enter');
+  const terms = page.getByRole('dialog', { name: 'Dữ liệu cá nhân và điều khoản vận hành' });
+  await expect(terms).toBeVisible();
+  await expect(terms).toContainText('Quyền kiểm soát và liên hệ');
+  await page.keyboard.press('Escape');
+  await expect(terms).not.toBeVisible();
+  await expect(read).toBeFocused();
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByLabel('Họ và tên', { exact: true })).toHaveValue('Nguyễn Thử Nghiệm');
+  await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveValue('Demo12345');
+  expect(commands).toBe(0);
+  await consent.check();
   const command = page.waitForRequest((r) => r.url().endsWith('/api/auth/register'));
   await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
   expect((await command).postDataJSON()).toMatchObject({

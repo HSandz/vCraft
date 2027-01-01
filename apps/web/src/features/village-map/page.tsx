@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { MapCanvas } from './map-canvas';
 import { Icon } from '../../components/icons';
 import { InkIllustration } from '../../components/ornament';
@@ -40,6 +40,9 @@ type SelectionOrigin =
   | { kind: 'landmark'; id: string };
 
 export function MapPage() {
+  const { state } = useLocation();
+  const fromList = (state as { gardenList?: { view: string; top: number; slug?: string } } | null)
+    ?.gardenList;
   const [view, setView] = useState('map');
   const [panelOpen, setPanelOpen] = useState(true);
   const [preview, setPreview] = useState<Pin | Landmark | null>(null);
@@ -47,9 +50,9 @@ export function MapPage() {
   const [hover, setHover] = useState<string | null>(null);
   const filterPanel = useRef<HTMLDivElement>(null);
   const dragStart = useRef<number | null>(null);
-  const previousView = useRef('map');
+  const previousView = useRef(fromList?.view ?? 'map');
   const origin = useRef<SelectionOrigin | null>(null);
-  const savedScrollTop = useRef(0);
+  const savedScrollTop = useRef(fromList?.top ?? 0);
   const pendingDetailFocus = useRef<string | null>(null);
   const pendingRestore = useRef<{
     origin: SelectionOrigin | null;
@@ -63,8 +66,9 @@ export function MapPage() {
   const listRef = useRef<HTMLElement>(null);
   const { params, setParams } = useFilters();
   const category = params.get('phan-loai') ?? '';
+  const month = params.get('thang') ?? '';
   const wide = useMinWidth(1024);
-  const [gardenName, setGardenName] = useState('');
+  const gardenName = params.get('tim') ?? '';
   const search = fold(gardenName);
   const openOnly = params.get('dang-mo') === '1';
   const workshopOnly = params.get('workshop') === '1';
@@ -73,8 +77,8 @@ export function MapPage() {
   const selectedLandmarkId = params.get('diem');
 
   const query = useQuery({
-    queryKey: ['map', category],
-    queryFn: ({ signal }) => getPins(category, signal),
+    queryKey: ['map', category, month],
+    queryFn: ({ signal }) => getPins(category, signal, month),
     refetchInterval: 60_000,
   });
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
@@ -113,7 +117,7 @@ export function MapPage() {
 
   const landmark = landmarks.find((point) => point.id === selectedLandmarkId);
   const detail = !!selectedPin;
-  const filterCount = Number(!!category) + Number(workshopOnly);
+  const filterCount = Number(!!category) + Number(!!month) + Number(workshopOnly);
   const openCount = items.filter((item) => item.visit.state === 'open').length;
 
   function previewLocation(point: Pin | Landmark | null) {
@@ -135,14 +139,36 @@ export function MapPage() {
     else next.delete(key);
     if (key === 'phan-loai') next.delete('loai');
     if (next.toString() !== params.toString())
-      setParams(next, { flushSync: true, preventScrollReset: true });
+      setParams(next, {
+        flushSync: true,
+        preventScrollReset: true,
+        replace: key === 'tim',
+        state:
+          (key === 'vuon' || key === 'diem') && value
+            ? {
+                gardenList: {
+                  view: previousView.current,
+                  top: savedScrollTop.current,
+                  slug: key === 'vuon' && origin.current?.kind === 'element' ? value : undefined,
+                },
+              }
+            : null,
+      });
   }
   function close() {
-    const fallbackOrigin: SelectionOrigin | null = selectedSlug
-      ? { kind: 'pin', slug: selectedSlug }
-      : selectedLandmarkId
-        ? { kind: 'landmark', id: selectedLandmarkId }
-        : null;
+    const savedButton =
+      fromList?.slug && fromList.slug === selectedSlug
+        ? Array.from(
+            listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-garden]') ?? [],
+          ).find((button) => button.dataset.garden === selectedSlug)
+        : undefined;
+    const fallbackOrigin: SelectionOrigin | null = savedButton
+      ? { kind: 'element', element: savedButton }
+      : selectedSlug
+        ? { kind: 'pin', slug: selectedSlug }
+        : selectedLandmarkId
+          ? { kind: 'landmark', id: selectedLandmarkId }
+          : null;
     pendingDetailFocus.current = null;
     pendingRestore.current = {
       origin: origin.current ?? fallbackOrigin,
@@ -272,11 +298,7 @@ export function MapPage() {
                 label="Tìm theo tên vườn"
                 placeholder="Tìm theo tên vườn"
                 value={gardenName}
-                onValue={(value) => {
-                  setGardenName(value);
-                  if (selectedSlug || selectedLandmarkId) change('vuon', '');
-                  if (scroll.current) scroll.current.scrollTop = 0;
-                }}
+                onValue={(value) => change('tim', value)}
               />
               <Switch
                 name="dang-mo"
@@ -305,7 +327,9 @@ export function MapPage() {
               data-open={filters ? 'true' : undefined}
               inert={!filters || undefined}
             >
-              <label htmlFor="map-category">Loại hoa chính</label>
+              <label htmlFor="map-category">
+                {month ? 'Loại hoa trong mùa' : 'Loại hoa chính'}
+              </label>
               <Select
                 id="map-category"
                 name="phan-loai"
@@ -322,6 +346,20 @@ export function MapPage() {
               {categories.isError && (
                 <ErrorState error={categories.error} retry={() => void categories.refetch()} />
               )}
+              <label htmlFor="map-season">Tháng thường có hoa</label>
+              <Select
+                id="map-season"
+                name="thang"
+                value={month}
+                onChange={(event) => change('thang', event.target.value)}
+              >
+                <option value="">Tất cả các tháng</option>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    Tháng {i + 1}
+                  </option>
+                ))}
+              </Select>
               <Switch
                 name="workshop"
                 label="Có trải nghiệm"
@@ -370,7 +408,7 @@ export function MapPage() {
             <MapCanvas
               data={query.data}
               previewPoint={preview}
-              filtered={!!(search || category || workshopOnly || openOnly)}
+              filtered={!!(search || category || month || workshopOnly || openOnly)}
               items={items}
               landmarks={landmarks}
               selectedLandmark={landmark?.id ?? null}
@@ -448,7 +486,7 @@ export function MapPage() {
                     {openOnly && !search ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}
                   </h2>
                   {search ? (
-                    <Button tone="quiet" onClick={() => setGardenName('')}>
+                    <Button tone="quiet" onClick={() => change('tim', '')}>
                       Xóa tên vườn
                     </Button>
                   ) : openOnly ? (
@@ -462,6 +500,7 @@ export function MapPage() {
                         setPreview(null);
                         const next = new URLSearchParams(params);
                         next.delete('phan-loai');
+                        next.delete('thang');
                         next.delete('workshop');
                         setParams(next);
                       }}
@@ -477,6 +516,7 @@ export function MapPage() {
                     <button
                       type="button"
                       className={styles.row}
+                      data-garden={pin.slug}
                       data-active={hover === pin.slug}
                       onMouseEnter={() => previewLocation(pin)}
                       onMouseLeave={() => previewLocation(null)}

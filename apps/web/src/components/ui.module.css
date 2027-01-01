@@ -914,6 +914,11 @@
   text-decoration: none;
   white-space: nowrap;
 }
+@media (max-width: 767px) {
+  .moreLink {
+    min-height: 44px;
+  }
+}
 .moreLink:hover {
   border-color: var(--muted);
   background: var(--mist);

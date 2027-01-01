@@ -3,16 +3,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThreadAction } from '../messaging/thread-action';
 import { CopyOrderCode, retailCodeLabel } from './order-code';
 import { OpenRetailDispute } from './disputes';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Select } from '../../components/controls';
 import { FactList } from '../../components/fact-list';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { Stepper } from '../../components/stepper';
-import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, StatusPill, ConfirmDialog } from '../../components/ui';
 import photos from '../quotations/photos.module.css';
 import { DetailLayout } from '../workspace/detail-layout';
-import { apiFetch } from '../../lib/api';
-import { dateTime, unitName } from '../../lib/format';
+import { bundleNote, date, dateTime, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
 import { formatAddressRegion, hasCoordinates } from '../auth/address-format';
@@ -20,7 +19,7 @@ import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { ReviewForm } from '../reviews/components';
 import { uploadEvidence } from '../workspace/api';
-import { useWorkspaceQuery } from '../workspace/data';
+import { ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { PageStatusHeader } from '../workspace/page-status';
@@ -28,6 +27,7 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import {
   cartKey,
   deliverRetailOrder,
+  readRetailOrder,
   retailStates,
   saveCartItem,
   type Cart,
@@ -49,25 +49,31 @@ const RETAIL_ORDER_STEPS = [
 /** Trạng thái còn chờ giao, lúc mốc hẹn giao còn ý nghĩa. */
 const AWAITING_DELIVERY = new Set(['pending_payment', 'confirmed', 'preparing', 'in_transit']);
 
+const COD_ORDER_STEPS = RETAIL_ORDER_STEPS.filter((step) => step.key !== 'pending_payment').map(
+  (step) =>
+    step.key === 'in_transit' ? { ...step, label: 'Đang giao · Thu tiền khi giao' } : step,
+);
+
 const RETAIL_STEP_KEYS = new Set<string>(RETAIL_ORDER_STEPS.map((step) => step.key));
 
 type RetailFilterKey =
   'all' | 'pending_payment' | 'processing' | 'delivered' | 'completed' | 'closed';
 
-const RETAIL_FILTERS: { key: RetailFilterKey; label: string; statuses?: readonly string[] }[] = [
+const RETAIL_FILTERS: { key: RetailFilterKey; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
-  { key: 'pending_payment', label: 'Chờ thanh toán', statuses: ['pending_payment'] },
-  { key: 'processing', label: 'Đang xử lý', statuses: ['confirmed', 'preparing', 'in_transit'] },
-  { key: 'delivered', label: 'Chờ kiểm nhận', statuses: ['delivered'] },
-  { key: 'completed', label: 'Hoàn tất', statuses: ['completed'] },
-  { key: 'closed', label: 'Khiếu nại / Hủy', statuses: ['disputed', 'refunded', 'cancelled'] },
+  { key: 'pending_payment', label: 'Chờ thanh toán' },
+  { key: 'processing', label: 'Đang xử lý' },
+  { key: 'delivered', label: 'Chờ kiểm nhận' },
+  { key: 'completed', label: 'Hoàn tất' },
+  { key: 'closed', label: 'Khiếu nại / Hủy' },
 ];
 
-function matchesRetailFilter(status: string, filter: string): boolean {
-  if (!filter || filter === 'all') return true;
-  const bucket = RETAIL_FILTERS.find((item) => item.key === filter);
-  if (bucket?.statuses) return bucket.statuses.includes(status);
-  return status === filter;
+interface RetailOrderPage {
+  items: RetailOrder[];
+  counts: Record<RetailFilterKey, number>;
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 function useReorder() {
@@ -75,15 +81,16 @@ function useReorder() {
   const user = useSession().data?.user;
   const navigate = useNavigate();
   return useMutation({
-    mutationFn: async (
-      order: Pick<RetailOrder, 'id' | 'thumbnail'> & { items?: RetailDetail['items'] },
-    ) => {
-      const items =
-        order.items ?? (await apiFetch<RetailDetail>('/api/retail-orders/' + order.id)).items;
+    mutationFn: async (order: RetailDetail) => {
+      const items = order.items;
       let latestCart: Cart | null = null;
       let addedCount = 0;
       let failedCount = 0;
       for (const item of items) {
+        if (!item.reorderOffer || item.reorderOffer.stockQty < item.quantity) {
+          failedCount += 1;
+          continue;
+        }
         try {
           latestCart = await saveCartItem({
             variantId: item.variantId,
@@ -113,8 +120,7 @@ function useReorder() {
               ? `Giỏ hàng có ${cart.count} sản phẩm. ${failedCount} mục không còn khả dụng.`
               : `Giỏ hàng có ${cart.count} sản phẩm`,
           ...(thumbnail && { image: thumbnail }),
-          action: { label: 'Thanh toán', onClick: () => navigate('/thanh-toan') },
-          cancel: { label: 'Xem giỏ', onClick: () => navigate('/gio-hang') },
+          action: { label: 'Xem giỏ', onClick: () => navigate('/gio-hang') },
         },
       );
     },
@@ -148,14 +154,15 @@ export function FarmRetailPage() {
   );
 }
 function RetailList({ farm = false }: { farm?: boolean }) {
-  const [params, setParams] = useSearchParams();
+  const { params, setParams, page } = useListParams();
   const activeFilter =
     RETAIL_FILTERS.find((item) => item.key === params.get('trang-thai'))?.key ?? 'all';
-  const query = useWorkspaceQuery<{ items: RetailOrder[] }>(
-    farm ? '/api/my/retail-orders' : '/api/retail-orders',
+  const query = useWorkspaceQuery<RetailOrderPage>(
+    `${farm ? '/api/my/retail-orders' : '/api/retail-orders'}?group=${activeFilter}&page=${page}`,
   );
   const setFilter = (key: string) => {
     const next = new URLSearchParams(params);
+    next.delete('trang');
     if (key === 'all') next.delete('trang-thai');
     else next.set('trang-thai', key);
     setParams(next, { replace: true });
@@ -164,8 +171,8 @@ function RetailList({ farm = false }: { farm?: boolean }) {
     <section className={styles.panel}>
       <QueryContent
         query={query}
-        empty={(data) => !data.items.length}
-        emptyTitle="Chưa có đơn bán lẻ"
+        empty={(data) => !data.counts.all}
+        emptyTitle={farm ? 'Chưa có đơn bán lẻ' : 'Chưa có đơn mua lẻ'}
         next={
           farm ? (
             'Đơn mua của khách sẽ xuất hiện ở đây.'
@@ -174,12 +181,11 @@ function RetailList({ farm = false }: { farm?: boolean }) {
           )
         }
       >
-        {({ items }) => {
+        {({ items, counts, total, page: currentPage, pageSize }) => {
           const options = RETAIL_FILTERS.map((item) => ({
             ...item,
-            count: items.filter((order) => matchesRetailFilter(order.status, item.key)).length,
+            count: counts[item.key],
           }));
-          const filtered = items.filter((order) => matchesRetailFilter(order.status, activeFilter));
           return (
             <>
               <div className={styles.mobileFilter}>
@@ -213,12 +219,11 @@ function RetailList({ farm = false }: { farm?: boolean }) {
                   );
                 })}
               </div>
-              {filtered.length ? (
+              {items.length ? (
                 <DataTable
                   key={activeFilter}
-                  pageSize={20}
                   label={farm ? 'Danh sách đơn bán lẻ' : 'Danh sách đơn mua lẻ'}
-                  rows={filtered}
+                  rows={items}
                   rowKey={(order) => order.id}
                   rowTone={(order) => (order.overdue ? 'late' : undefined)}
                   rowHref={(order) => `${farm ? '/quan-ly/don-ban-le' : '/don-mua'}/${order.id}`}
@@ -293,6 +298,17 @@ function RetailList({ farm = false }: { farm?: boolean }) {
                             status={order.status}
                             label={retailStates[order.status] ?? order.status}
                           />
+                          {order.batchRevoked && AWAITING_DELIVERY.has(order.status) && (
+                            <StatusPill status="revoked" label="Tạm dừng giao" tone="warn" />
+                          )}
+                          {order.reportedMissingAt && order.status === 'in_transit' && (
+                            <StatusPill
+                              status="pending"
+                              label={
+                                order.missingAcknowledgedAt ? 'Đang xác minh' : 'Báo chưa nhận'
+                              }
+                            />
+                          )}
                           {order.overdue && (
                             <>
                               {' '}
@@ -312,6 +328,18 @@ function RetailList({ farm = false }: { farm?: boolean }) {
                   </Button>
                 </div>
               )}
+              <ListPager
+                page={currentPage}
+                size={pageSize}
+                total={total}
+                totalLabel="đơn"
+                onChange={(value) => {
+                  const next = new URLSearchParams(params);
+                  if (value === 1) next.delete('trang');
+                  else next.set('trang', String(value));
+                  setParams(next);
+                }}
+              />
             </>
           );
         }}
@@ -321,15 +349,64 @@ function RetailList({ farm = false }: { farm?: boolean }) {
 }
 function ReorderButton({ order }: { order: RetailOrder }) {
   const reorder = useReorder();
+  const review = useMutation({
+    mutationFn: () => readRetailOrder(order.id),
+    onError: (error) => {
+      notify.failure(error);
+    },
+  });
+  const detail = review.data;
+  const anyAvailable = detail?.items.some(
+    (i) => i.reorderOffer && i.reorderOffer.stockQty >= i.quantity,
+  );
   return (
-    <Button
-      type="button"
-      tone="secondary"
-      busy={reorder.isPending}
-      onClick={() => reorder.mutate(order)}
-    >
-      Mua lại
-    </Button>
+    <>
+      <Button
+        type="button"
+        tone="secondary"
+        busy={review.isPending || reorder.isPending}
+        onClick={() => review.mutate()}
+      >
+        Mua lại
+      </Button>
+      {detail && (
+        <ConfirmDialog
+          open
+          title="Mua lại cùng quy cách"
+          confirmLabel={anyAvailable ? 'Thêm vào giỏ' : 'Đóng'}
+          busy={reorder.isPending}
+          onClose={() => review.reset()}
+          onConfirm={() => {
+            if (anyAvailable) reorder.mutate({ ...detail, thumbnail: order.thumbnail });
+            review.reset();
+          }}
+        >
+          <p>
+            Vườn chọn lứa phù hợp. Lô có thể khác lần trước. Kiểm tra giá và số lượng trong giỏ
+            trước khi đặt.
+          </p>
+          <ul>
+            {detail.items.map((item) => {
+              const offer = item.reorderOffer;
+              return (
+                <li key={item.id}>
+                  <strong>{item.titleSnapshot}</strong> · {item.quantity}{' '}
+                  {unitName[item.unitSnapshot]}
+                  {bundleNote(item.unitSnapshot, item.bundleSizeSnapshot)}
+                  <p>
+                    Đơn giá cũ {vnd(item.unitPriceVnd)}.{' '}
+                    {offer
+                      ? `${offer.label}${bundleNote(offer.unit, offer.bundleSize)} hiện ${vnd(String(offer.price))}, còn ${offer.stockQty} ${unitName[offer.unit]}.`
+                      : 'Quy cách này không còn được bán.'}
+                  </p>
+                  {(!offer || offer.stockQty < item.quantity) && <p>Sẽ bỏ qua dòng này.</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 function CodForm() {
@@ -384,7 +461,8 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
   const path = '/api/retail-orders/' + order.id;
   const version = { version: order.version };
   const [uploaded, setUploaded] = useState(false);
-  const reorder = useReorder();
+  const blocked = order.batchRevoked || order.waitForHarvest;
+  const canHandoff = farm && !blocked && !order.otpLocked && order.status === 'in_transit';
   const deliver = useWrite(
     async (values: FormData) => {
       const photos = evidenceFiles(values, 'pod');
@@ -402,23 +480,31 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
       notify.success('Đã ghi nhận bàn giao.');
     },
   );
-  const action =
-    farm && order.status === 'confirmed' ? (
-      <Command endpoint={path + '/prepare'} label="Chuẩn bị đơn" body={version} primary />
-    ) : farm && order.status === 'preparing' ? (
-      <Command endpoint={path + '/dispatch'} label="Bắt đầu giao" body={version} primary />
-    ) : farm && !order.otpLocked && order.status === 'in_transit' ? (
-      <ActionLink to="#ban-giao">Ghi nhận bàn giao</ActionLink>
-    ) : order.canConfirm ? (
-      <Command
-        endpoint={path + '/confirm'}
-        label="Xác nhận đã nhận hàng"
-        body={version}
-        confirm="Sau xác nhận, hệ thống sẽ quyết toán đơn cho nhà vườn."
-        primary
-      />
-    ) : undefined;
-  const awaitingPayment = !farm && order.status === 'pending_payment' && order.payment;
+  const action = order.canReportMissing ? (
+    <Command
+      endpoint={path + '/report-missing'}
+      label="Báo chưa nhận hàng"
+      body={version}
+      primary
+      confirm="Chuyển đơn cho điều phối xác minh và thông báo cho nhà vườn. Hệ thống tiếp tục giữ tiền trả trước trong lúc kiểm tra."
+    />
+  ) : farm && !order.batchRevoked && order.status === 'confirmed' ? (
+    <Command endpoint={path + '/prepare'} label="Chuẩn bị đơn" body={version} primary />
+  ) : farm && !blocked && order.status === 'preparing' ? (
+    <Command endpoint={path + '/dispatch'} label="Bắt đầu giao" body={version} primary />
+  ) : canHandoff ? (
+    <ActionLink to="#ban-giao">Ghi nhận bàn giao</ActionLink>
+  ) : order.canConfirm ? (
+    <Command
+      endpoint={path + '/confirm'}
+      label="Xác nhận đã nhận hàng"
+      body={version}
+      confirm="Sau xác nhận, hệ thống sẽ quyết toán đơn cho nhà vườn."
+      primary
+    />
+  ) : undefined;
+  const awaitingPayment =
+    !farm && !order.batchRevoked && order.status === 'pending_payment' && order.payment;
   const prepaid = order.paymentMethod !== 'cod';
   const cancelConsequence = !prepaid
     ? 'Đơn sẽ hủy và không mở lại được. Chưa thu tiền nên không có khoản hoàn.'
@@ -473,25 +559,18 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
                 context={{ contextType: 'order_thread', contextId: order.id }}
                 label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
               />
-              {!farm && order.status === 'completed' && (
-                <Button
-                  type="button"
-                  tone="secondary"
-                  busy={reorder.isPending}
-                  onClick={() => reorder.mutate(order)}
-                >
-                  Mua lại
-                </Button>
+              {sampleItems.length > 0 && (
+                <p>Yêu cầu sỉ sẽ dùng giống hoa, quy cách và nhà vườn của hộp mẫu.</p>
               )}
               {sampleItems.map((i) => (
                 <ActionLink
                   key={i.id}
-                  tone="secondary"
                   to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
                 >
                   Đặt sỉ giống hoa này{order.items.length > 1 ? ': ' + i.titleSnapshot : ''}
                 </ActionLink>
               ))}
+              {!farm && order.status === 'completed' && <ReorderButton order={order} />}
               {order.disputeId && (
                 <ActionLink
                   tone="secondary"
@@ -526,10 +605,16 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           </PageStatusHeader>
         }
       >
+        {!farm && order.paymentBlocked && !order.batchRevoked && (
+          <Notice tone="warning" title="Tạm dừng thanh toán cho cả nhóm đơn">
+            Một vườn trong lần đặt này có lô bị thu hồi. Vui lòng không chuyển thêm tiền và chờ điều
+            phối xác minh.
+          </Notice>
+        )}
         {awaitingPayment && (
           <section className={styles.panel} aria-labelledby="payment-title">
             <h2 id="payment-title">Thanh toán đơn hàng</h2>
-            <PaymentBox payment={awaitingPayment} />
+            <PaymentBox key={awaitingPayment.id} payment={awaitingPayment} />
           </section>
         )}
         {order.status === 'cancelled' && order.cancelReason && (
@@ -562,23 +647,53 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             {order.deliveryFailedReason}
           </Notice>
         )}
-        {order.overdue && !farm && (
+        {order.batchRevoked && AWAITING_DELIVERY.has(order.status) && (
+          <Notice tone="warning" title="Tạm dừng giao vì lô bị thu hồi">
+            Điều phối đã nhận thông báo.{' '}
+            {farm
+              ? 'Kiểm tra lô với điều phối trước khi giao.'
+              : 'Không chuyển thêm tiền hoặc cung cấp mã bàn giao trong lúc xác minh.'}
+          </Notice>
+        )}
+        {!order.batchRevoked && order.waitForHarvest && AWAITING_DELIVERY.has(order.status) && (
+          <Notice tone="info" title="Chờ thu hoạch">
+            {farm
+              ? 'Nếu thu sớm, cập nhật sản lượng thực thu của lô trước khi giao.'
+              : 'Vườn có thể giao từ ngày thu hoạch hoặc khi đã xác nhận thu sớm.'}
+          </Notice>
+        )}
+        {order.reportedMissingAt && order.status === 'in_transit' && (
+          <Notice
+            tone="warning"
+            title={
+              order.missingAcknowledgedAt ? 'Điều phối đang xác minh' : 'Chờ điều phối tiếp nhận'
+            }
+          >
+            Khách báo chưa nhận hàng lúc {dateTime(order.reportedMissingAt)}.{' '}
+            {order.missingAcknowledgedAt &&
+              'Tiếp nhận lúc ' + dateTime(order.missingAcknowledgedAt) + '.'}{' '}
+            {prepaid && 'Tiền trả trước vẫn được giữ.'}
+          </Notice>
+        )}
+        {order.overdue && !farm && !order.reportedMissingAt && (
           <Notice tone="warning" title="Đơn đã quá hẹn giao">
             {order.canCancel ? 'Bạn có thể hủy đơn. ' : ''}
             {order.status === 'in_transit'
-              ? 'Nhắn nhà vườn để hỏi thời gian giao.'
+              ? 'Nhắn nhà vườn hoặc báo chưa nhận hàng để điều phối xác minh.'
               : 'Đơn trễ hẹn 3 ngày mà chưa đi giao sẽ tự hủy.'}
           </Notice>
         )}
         {farm && order.codFeeVnd && (
           <Notice tone="info" title={`Thu ${vnd(order.totalVnd)} tiền mặt khi giao`}>
-            Phí sàn {vnd(order.codFeeVnd)} sẽ trừ vào ví nhà vườn khi đơn hoàn tất.
+            Vườn giữ tiền mặt. Khi đơn hoàn tất, ví bị trừ phí sàn {vnd(order.codFeeVnd)} (
+            {order.commissionBps / 100}% trên tổng gồm phí giao). Tiền còn lại sau phí{' '}
+            {vnd(String(BigInt(order.totalVnd) - BigInt(order.codFeeVnd)))}.
           </Notice>
         )}
         {RETAIL_STEP_KEYS.has(order.status) && (
           <section className={styles.panel} aria-label="Tiến trình đơn hàng">
             <Stepper
-              steps={RETAIL_ORDER_STEPS}
+              steps={order.paymentMethod === 'cod' ? COD_ORDER_STEPS : RETAIL_ORDER_STEPS}
               current={order.status}
               finished={order.status === 'completed'}
               label="Tiến trình đơn bán lẻ"
@@ -596,14 +711,38 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
                 key: 'item',
                 header: 'Sản phẩm',
                 title: true,
-                cell: (item) =>
-                  item.titleSnapshot + (item.batchCode ? ', lô ' + item.batchCode : ''),
+                cell: (item) => (
+                  <>
+                    {item.titleSnapshot}
+                    {item.batchCode ? (
+                      <>
+                        {' · '}
+                        <Link to={'/lo/' + item.batchCode}>Lô {item.batchCode}</Link>
+                        {item.batchStatus === 'revoked'
+                          ? ' (đã thu hồi)'
+                          : item.waitForHarvest &&
+                            AWAITING_DELIVERY.has(order.status) && (
+                              <small>
+                                {' '}
+                                ·{' '}
+                                {item.expectedHarvestOn
+                                  ? 'Dự kiến thu ' + date(item.expectedHarvestOn)
+                                  : 'Chưa có ngày thu hoạch'}
+                              </small>
+                            )}
+                      </>
+                    ) : (
+                      ' · Vườn chọn lứa phù hợp'
+                    )}
+                  </>
+                ),
               },
               {
                 key: 'quantity',
                 header: 'Số lượng',
                 numeric: true,
-                cell: (item) => `${item.quantity} ${unitName[item.unitSnapshot]}`,
+                cell: (item) =>
+                  `${item.quantity} ${unitName[item.unitSnapshot]}${bundleNote(item.unitSnapshot, item.bundleSizeSnapshot)}`,
               },
               {
                 key: 'amount',
@@ -627,7 +766,6 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
               <dd>{vnd(order.totalVnd)}</dd>
             </div>
           </dl>
-          {order.payment && !awaitingPayment && <PaymentBox payment={order.payment} />}
         </section>
         <section className={styles.panel}>
           <h2>{showHandoff ? 'Địa chỉ và bàn giao' : 'Địa chỉ và khung giờ giao'}</h2>
@@ -686,11 +824,11 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             )}
           </div>
         </section>
-        {(farm && !order.otpLocked && order.status === 'in_transit') ||
+        {canHandoff ||
         (!farm && order.status === 'delivered' && !order.disputeId) ||
         (!farm && order.status === 'completed' && !order.reviewId) ? (
           <section className={styles.panel}>
-            {farm && !order.otpLocked && order.status === 'in_transit' && (
+            {canHandoff && (
               <form
                 className={styles.stack}
                 id="ban-giao"

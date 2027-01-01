@@ -131,6 +131,8 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const result = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
       mode: 'farm_delivery',
       timeSlot: '04:00-07:00',
+      changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+      agreedAddress: 'Điểm giao thử tại Hà Nội',
       plannedQty,
     });
     expect(result.status).toBe(201);
@@ -246,6 +248,8 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const manifest = await write(coordinator.client, `/api/orders/${order.id}/manifests`, {
       allocationIds: [first.id, second.id],
       timeSlot: '04:00-07:00',
+      changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+      agreedAddress: 'Điểm giao thử tại Hà Nội',
       shipperId: shipper.id,
     });
     expect(manifest.status).toBe(201);
@@ -277,6 +281,8 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const manifest = await write(coordinator.client, `/api/orders/${order.id}/manifests`, {
       allocationIds: [first.id, second.id],
       timeSlot: '04:00-07:00',
+      changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+      agreedAddress: 'Điểm giao thử tại Hà Nội',
       shipperId: shipper.id,
     });
     expect(manifest.status).toBe(201);
@@ -288,6 +294,14 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const done = await write(admin, `/api/admin/orders/${order.id}/cancel`, { reason: REASON });
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(await cancelled()).toBe(before + 2);
+    const messages = (await shipper.client.get('/api/notifications')).body.items;
+    for (const id of manifest.body.shipmentIds) {
+      expect(messages).toContainEqual(
+        expect.objectContaining({ type: 'shipment.cancelled', link: `/giao-hang?chuyen=${id}` }),
+      );
+      const feed = (await shipper.client.get(`/api/my/shipments?historyPage=1&tripId=${id}`)).body;
+      expect(feed.items).toEqual([expect.objectContaining({ id, status: 'cancelled' })]);
+    }
     await expectWalletsMatchLedger();
   });
 
@@ -368,6 +382,8 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const outsourced = await write(coordinator.client, `/api/allocations/${part.id}/shipments`, {
       mode: '3pl',
       timeSlot: '08:00-11:00',
+      changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+      agreedAddress: 'Điểm giao thử tại Hà Nội',
       plannedQty: part.quantity,
       shipperId: shipper.id,
     });
@@ -460,9 +476,29 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     expect(settled.body.status).toBe('closed');
     expect(Date.parse(settled.body.replacementDueAt)).toBe(ctx.clock.now().getTime() + 48 * HOUR);
     const trip = (await shipmentsOf(order.id)).find((row) => row.replacementDisputeId);
-    expect(trip).toMatchObject({ plannedQty: 600, status: 'planned' });
-    expect(trip.replacementDueAt).toBeTruthy();
+    expect(trip).toMatchObject({
+      plannedQty: 600,
+      status: 'planned',
+      timeSlot: '04:00-07:00',
+      deliveryAddress: 'Điểm giao thử tại Hà Nội',
+      replacementDueAt: settled.body.replacementDueAt,
+    });
+    const work = (await f1.client.get('/api/my/work')).body;
+    expect(work.operations).toContainEqual(
+      expect.objectContaining({
+        id: trip.id,
+        action: 'dispatch',
+        dueKind: 'replacement',
+        dueAt: trip.replacementDueAt,
+      }),
+    );
     expect((await detail(dispute.id)).replacementStatus).toBe('planned');
+    expect(await partOf(order.id, part.id)).toMatchObject({
+      disputeId: dispute.id,
+      disputeStatus: 'replacement',
+      disputeDueAt: trip.replacementDueAt,
+      replacementShipmentId: trip.id,
+    });
     const cancelled = await write(coordinator.client, `/api/shipments/${trip.id}/cancel`, {
       reason: REASON,
     });
@@ -471,6 +507,12 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     expect((await partOf(order.id, part.id)).status).toBe('delivered');
     // Khi đã giao thì không nhắc giao bù nữa, dù vẫn trong hạn 48 giờ.
     expect((await detail(dispute.id)).replacementStatus).toBe('delivered');
+    expect(await partOf(order.id, part.id)).toMatchObject({
+      disputeId: dispute.id,
+      disputeStatus: 'closed',
+      disputeDueAt: null,
+      replacementShipmentId: null,
+    });
     expect((await f1.client.get('/api/disputes?as=farm')).body).toContainEqual(
       expect.objectContaining({ id: dispute.id, replacementStatus: 'delivered' }),
     );
@@ -483,19 +525,42 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
 
   it('quá hạn giao bù thì hủy chuyến, mở lại khiếu nại và chỉ còn hoàn tiền hoặc bác', async () => {
     const { order, part } = await sale();
-    await pack(f1, part);
+    const path = `/api/allocations/${part.id}`;
+    expect((await f1.client.post(path + '/start')).status).toBe(200);
+    expect((await f1.client.put(path + '/batches', { batchIds: [f1.batch.id] })).status).toBe(200);
+    expect((await f1.client.post(path + '/pack')).status).toBe(200);
     await handover(f1, order.id, await plan(f1, part));
     const dispute = await claim(order.id, part.id, 'replacement_delivery');
     const decided = await verdict(dispute, 'replacement');
     await settle(decided.body);
     const trip = (await shipmentsOf(order.id)).find((row) => row.replacementDisputeId);
+    const moderation = '/api/admin/batches/' + f1.batch.id;
+    expect(
+      (await admin.post(moderation + '/revoke', { reason: 'Vườn đang xác minh nguồn gốc hoa.' }))
+        .status,
+    ).toBe(200);
+    expect((await shipmentOf(order.id, trip.id)).blockedReason).toContain('thu hồi');
+    expect((await write(f1.client, `/api/shipments/${trip.id}/dispatch`)).body.code).toBe(
+      'BATCH_REVOKED',
+    );
+    expect((await admin.post(moderation + '/restore')).status).toBe(200);
+    // Khôi phục nhật ký không tự mở bán lại sản phẩm duy nhất của vườn.
+    expect((await f1.client.post(`/api/my/products/${f1.product.id}/show`)).status).toBe(200);
     await dispatch(f1, trip.id);
     const failed = await write(f1.client, `/api/shipments/${trip.id}/fail`, { reason: REASON });
     expect(failed.body).toEqual({ status: 'planned', allocationStatus: 'disputed' });
     await dispatch(f1, trip.id);
 
-    await advance(47);
+    await advance(47.99);
     expect((await detail(dispute.id)).status).toBe('closed');
+    const input = await proof(order.id, trip.id);
+    await photo(f1.client, 'shipment-pod', trip.id);
+    ctx.clock.set(new Date(trip.replacementDueAt));
+    const expired = await shipmentOf(order.id, trip.id);
+    expect(expired.otp).toBeUndefined();
+    expect(expired.blockedReason).toContain('hết hạn giao bù');
+    const refused = await write(f1.client, `/api/shipments/${trip.id}/deliver`, input);
+    expect(refused).toMatchObject({ status: 409, body: { code: 'REPLACEMENT_EXPIRED' } });
     await advance(2);
     await ctx.sweep();
     const reopened = await detail(dispute.id);
@@ -532,8 +597,10 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
 
   it('báo khách khi vườn rút chào giá và chặn chấp nhận khi email chưa xác minh', async () => {
     const request = await openRequest(ctx, buyer, f1.product.categoryId, { quantity: 1000 });
-    for (const farm of [f1, f2])
-      await placeBid(ctx, farm, request.id, { quantity: 1000, unitPrice: PRICE });
+    for (const farm of [f1, f2]) {
+      const placed = await placeBid(ctx, farm, request.id, { quantity: 1000, unitPrice: PRICE });
+      expect(placed.status, JSON.stringify(placed.body)).toBe(200);
+    }
     expect((await f2.client.post(`/api/my/invitations/${request.id}/withdraw`)).status).toBe(200);
     const [notice] = await ctx.database.query(
       `SELECT COUNT(*)::int AS total FROM notifications WHERE type = 'bid.withdrawn' AND link = $1`,

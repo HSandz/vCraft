@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { settlement } from '../payments/money.js';
-import { codAllowed, deliveryOverdue, promisedDeliveryEnd } from './retail-rules.js';
+import { deliveryTimeSlots } from '../quotations/rfq-lines.dto.js';
+import {
+  codAllowed,
+  overdueCreatedBefore,
+  deliveryOverdue,
+  promisedDeliveryEnd,
+} from './retail-rules.js';
 
 describe('quy tắc thanh toán bán lẻ', () => {
   it('cho COD đến đúng 2 triệu nếu từng vườn đồng ý', () => {
@@ -30,6 +36,20 @@ describe('hẹn giao đơn bán lẻ', () => {
     expect(end('2026-12-24T16:00:00+07:00')).toBe('2026-12-26T04:00:00.000Z');
     expect(end('2026-12-31T20:00:00+07:00', '04:00-07:00')).toBe('2027-01-02T00:00:00.000Z');
     expect(end('2026-12-24T23:30:00+07:00', '18:00-21:00')).toBe('2026-12-26T14:00:00.000Z');
+  });
+
+  it('lọc theo lúc tạo đơn khớp hạn của từng khung, kể cả mốc giao thừa và 16 giờ', () => {
+    for (const slot of deliveryTimeSlots)
+      for (const hour of ['00:01:00', '15:59:59', '16:00:00', '23:59:59']) {
+        const createdAt = new Date(`2026-12-31T${hour}+07:00`);
+        const due = promisedDeliveryEnd(createdAt, slot).getTime() + 86_400_000;
+        for (const delta of [-1, 0, 1, 86_400_000]) {
+          const now = new Date(due + delta);
+          expect(createdAt < overdueCreatedBefore(now, slot)).toBe(
+            deliveryOverdue({ status: 'in_transit', createdAt, timeSlot: slot }, now),
+          );
+        }
+      }
   });
 
   it('chỉ quá hẹn khi chưa giao và trễ hơn 24 giờ', () => {

@@ -90,18 +90,16 @@ export class FarmMetricsService {
       )
       .where('a.artisanId = :artisanId', { artisanId })
       .getRawOne<{ orders: string; units: string; confirmed: string; onTime: string }>();
-    const [retailCompleted, tourCompleted, retailUnits] = await Promise.all([
-      manager.countBy(RetailOrder, { artisanId, status: 'completed' }),
-      manager.countBy(TourBooking, { artisanId, status: 'completed' }),
-      manager
-        .getRepository(RetailOrderItem)
-        .createQueryBuilder('i')
-        .innerJoin(RetailOrder, 'r', 'r.id = i.retailOrderId')
-        .select('COALESCE(SUM(i.quantity), 0)', 'units')
-        .where('r.artisanId = :artisanId', { artisanId })
-        .andWhere("r.status = 'completed'")
-        .getRawOne<{ units: string }>(),
-    ]);
+    // Hai số về bán lẻ dùng cùng tập đơn, kể cả khi một đơn có nhiều dòng.
+    const retail = await manager
+      .createQueryBuilder(RetailOrder, 'r')
+      .leftJoin(RetailOrderItem, 'i', 'i.retailOrderId = r.id')
+      .select('COUNT(DISTINCT r.id)', 'orders')
+      .addSelect('COALESCE(SUM(i.quantity), 0)', 'units')
+      .where('r.artisanId = :artisanId', { artisanId })
+      .andWhere("r.status = 'completed'")
+      .getRawOne<{ orders: string; units: string }>();
+    const tourCompleted = await manager.countBy(TourBooking, { artisanId, status: 'completed' });
     const confirmed = BigInt(allocations?.confirmed ?? 0);
     const onTimeRate =
       confirmed === 0n
@@ -121,8 +119,9 @@ export class FarmMetricsService {
       FarmMetrics,
       { artisanId },
       {
-        completedOrdersCount: Number(allocations?.orders ?? 0) + retailCompleted + tourCompleted,
-        totalUnitsSold: Number(allocations?.units ?? 0) + Number(retailUnits?.units ?? 0),
+        completedOrdersCount:
+          Number(allocations?.orders ?? 0) + Number(retail?.orders ?? 0) + tourCompleted,
+        totalUnitsSold: Number(allocations?.units ?? 0) + Number(retail?.units ?? 0),
         onTimeDeliveryRate: onTimeRate,
         medianResponseMinutes: medianMinutes(
           bids.map(

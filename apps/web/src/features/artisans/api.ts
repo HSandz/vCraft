@@ -79,6 +79,7 @@ export function getArtisans(params: URLSearchParams, signal: AbortSignal) {
   for (const [url, api] of [
     ['tim', 'q'],
     ['phan-loai', 'category'],
+    ['thang', 'month'],
     ['trang', 'page'],
   ]) {
     if (params.get(url!)) query.set(api!, params.get(url!)!);

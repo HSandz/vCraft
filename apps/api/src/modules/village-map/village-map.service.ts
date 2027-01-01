@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { Repository } from 'typeorm';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
+import { applyGardenFilters } from '../artisans/garden-filters.js';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
 import { conflict, forbidden, invalid } from '../../common/http.js';
@@ -15,7 +17,7 @@ import { isOutsideVillage, VILLAGE_CENTER } from '../artisans/profile-rules.js';
 import { FlowerCategory } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import { TourExperience, TourSlot } from '../tourism/tourism.entities.js';
-import { normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
+import { fitsVisit, normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
 import type { LocationDto, VisitDto } from './village-map.dto.js';
 import { isValidTime, visitStatus } from './visit-status.js';
 
@@ -27,13 +29,14 @@ export class VillageMapService {
     private readonly artisans: ArtisansService,
     private readonly media: MediaService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   /**
    * Dữ liệu ghim: đúng các nhà vườn có hồ sơ công khai và tài khoản Hoạt động (NT-MAP-01-1, NT-MAP-01-5).
    * Trạng thái tham quan tính tại thời điểm xem theo giờ Việt Nam, không lưu (QT-BD-04).
    */
-  async pins(category?: string) {
+  async pins(category?: string, month?: number) {
     const qb = this.profiles
       .createQueryBuilder('p')
       .innerJoin(Account, 'a', 'a.id = p.accountId')
@@ -41,11 +44,7 @@ export class VillageMapService {
       .andWhere('p.publicReady = :ready', { ready: true })
       .andWhere('p.lat IS NOT NULL')
       .andWhere('p.lng IS NOT NULL');
-    if (category) {
-      qb.innerJoin(FlowerCategory, 'c', 'c.id = p.mainCategoryId').andWhere('c.slug = :category', {
-        category,
-      });
-    }
+    applyGardenFilters(qb, this.dialect, { category, month });
     const rows = await qb.orderBy('p.name', 'ASC').getMany();
     const ids = rows.map((r) => r.id);
     const accountIds = [...new Set(rows.map((r) => r.accountId))];
@@ -92,8 +91,10 @@ export class VillageMapService {
       string,
       { visitDate: string; startTime: string; endTime: string; spotsLeft: number }
     >();
+    const durations = new Map(experiences.map((e) => [e.id, e.durationMinutes]));
     for (const slot of rawSlots) {
-      if (nextSlotByExp.has(slot.experienceId)) continue;
+      const minutes = durations.get(slot.experienceId);
+      if (!minutes || !fitsVisit(slot, minutes) || nextSlotByExp.has(slot.experienceId)) continue;
       const visitDate = normalizeVisitDate(slot.visitDate);
       if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
       nextSlotByExp.set(slot.experienceId, {

@@ -41,7 +41,18 @@
   gap: 1rem;
 }
 
+.requestBack {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.allocationCard:target {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
 .allocationCard {
+  scroll-margin-top: 7rem;
   display: grid;
   gap: 0.85rem;
   align-content: start;

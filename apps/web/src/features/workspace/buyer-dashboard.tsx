@@ -10,6 +10,7 @@ import {
   Button,
   Empty,
   ListRow,
+  Notice,
   Skeleton,
   SkeletonCard,
   SkeletonTable,
@@ -25,6 +26,8 @@ import { ProductCard } from '../catalog/components';
 import { orderStatuses } from '../orders/api';
 import { vnd } from '../payments/commercial';
 import { retailStates } from '../retail/api';
+import { tourBookingLabel, type TourBookingDetail } from '../tourism/api';
+import { useTicketRefresh } from '../tourism/ticket-refresh';
 import styles from './buyer-dashboard.module.css';
 import {
   buyerOverviewPlan,
@@ -82,6 +85,7 @@ function BuyerDashboardSkeleton() {
 function BuyerDashboard() {
   const user = useSession().data?.user;
   const overview = useBuyerWorkOverview(user, 'dashboard');
+  useTicketRefresh(overview.dashboard.data?.upcomingTours, overview.dashboard);
   const extra = { turnTotal: overview.turnTotal, lateTotal: overview.lateTotal };
   const plan = overview.dashboard.data ? buyerOverviewPlan(overview.dashboard.data, extra) : null;
   const create = (
@@ -122,6 +126,16 @@ function BuyerDashboard() {
                   anchorId={activePlan.rest.length === 0 ? 'viec-can-lam' : undefined}
                 />
               )}
+              {!!data.receipts?.length && (
+                <Notice tone="info" title="Đang đối soát biên lai">
+                  Không chuyển tiền lần nữa trong lúc chờ xác minh.{' '}
+                  {data.receipts.map((r) => (
+                    <Link key={r.id} to={`/don-hang/${r.id}#thanh-toan`}>
+                      {r.code} · {r.title}{' '}
+                    </Link>
+                  ))}
+                </Notice>
+              )}
               {activePlan.mode === 'tour' && <NextTicket tours={data.upcomingTours} primary />}
               {!activePlan.createPrimary && <div className={styles.secondaryCreate}>{create}</div>}
               {(anyNumber || Boolean(overview.error)) && <BuyerOverviewTiles {...overview} />}
@@ -141,7 +155,7 @@ function BuyerDashboard() {
                       {activePlan.mode === 'idle' && data.inTransit.length > 0 && (
                         <InTransit data={data} />
                       )}
-                      {activePlan.mode === 'idle' && <EmptyTodo />}
+                      {activePlan.mode === 'idle' && !data.receipts?.length && <EmptyTodo />}
                       {activePlan.mode === 'tasks' && <InTransit data={data} />}
                     </div>
                   )}
@@ -323,7 +337,7 @@ function EmptyTodo() {
         title="Không có việc nào đang chờ bạn."
         action={{ label: 'Xem hoa đang mùa', to: '/hoa' }}
       >
-        Mọi chào giá, đặt cọc và kiểm nhận đều đã xong.
+        Chưa có chào giá, khoản thanh toán hoặc phần hàng nào cần bạn xác nhận.
       </Empty>
     </section>
   );
@@ -354,6 +368,7 @@ function Todo({
           <Link to="/yeu-cau-bao-gia?den-luot=1">Báo giá đến lượt</Link>
           <Link to="/don-hang">Đơn sỉ</Link>
           <Link to="/don-mua">Đơn lẻ</Link>
+          <Link to="/ve-tham-quan">Vé tham quan</Link>
         </p>
       </div>
       <ul className={workspaceStyles.rowList}>
@@ -450,7 +465,12 @@ function NextTicket({
 }) {
   const [tour, ...moreTours] = tours;
   // Mã QR chỉ có ở chi tiết vé; máy chủ kiểm tra vé thuộc về người đang đăng nhập.
-  const ticket = useWorkspaceQuery<{ qrImage: string | null }>('/api/tour-bookings/' + tour.code);
+  const ticket = useWorkspaceQuery<TourBookingDetail>(
+    '/api/tour-bookings/' + tour.code,
+    tour.status === 'confirmed',
+  );
+  useTicketRefresh(ticket.data && [ticket.data], ticket);
+  const current = tour.status === 'confirmed' && ticket.data ? ticket.data : tour;
   return (
     <section
       className={`${workspaceStyles.panel} ${styles.nextTicket} ${primary ? styles.nextTicketPrimary : ''}`.trim()}
@@ -463,7 +483,7 @@ function NextTicket({
       <div className={styles.next}>
         <div className={styles.nextHead}>
           <strong>{tour.experienceTitle}</strong>
-          <StatusPill status={tour.status} label="Đã xác nhận" />
+          <StatusPill status={current.status} label={tourBookingLabel(current)} />
         </div>
         <FactList
           className={styles.nextFacts}
@@ -476,11 +496,11 @@ function NextTicket({
           ]}
         />
         <div className={styles.nextPass}>
-          {ticket.data?.qrImage ? (
+          {tour.status !== 'confirmed' ? null : ticket.isSuccess && ticket.data.qrImage ? (
             <img src={ticket.data.qrImage} alt={`Mã QR vé ${tour.code}`} width={136} height={136} />
           ) : (
             <span className={styles.qrPlaceholder}>
-              {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem mã QR'}
+              {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem chi tiết'}
             </span>
           )}
           <ActionLink to={'/ve-tham-quan/' + tour.code} tone={primary ? undefined : 'secondary'}>
@@ -496,7 +516,7 @@ function NextTicket({
               to={'/ve-tham-quan/' + item.code}
               title={item.experienceTitle}
               meta={`${item.code}, ${date(item.visitDate)} ${item.startTime}–${item.endTime}, ${item.farmName}`}
-              statuses={<StatusPill status={item.status} label="Đã xác nhận" />}
+              statuses={<StatusPill status={item.status} label={tourBookingLabel(item)} />}
               action={
                 <ActionLink to={'/ve-tham-quan/' + item.code} tone="secondary">
                   Mở vé

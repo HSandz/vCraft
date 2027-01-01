@@ -183,6 +183,15 @@ export class RetailOrder {
   @Column({ type: 'varchar', length: 11 })
   timeSlot!: string;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  reportedMissingAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  missingAcknowledgedAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  missingRemindedAt!: Date | null;
+
   @Column({ type: 'bigint' })
   subtotalVnd!: string;
 
@@ -272,6 +281,9 @@ export class RetailOrderItem {
 
   @Column({ type: 'varchar', length: 8 })
   unitSnapshot!: string;
+
+  @Column({ type: 'int', nullable: true })
+  bundleSizeSnapshot!: number | null;
 
   @Column({ type: 'bigint' })
   unitPriceVnd!: string;

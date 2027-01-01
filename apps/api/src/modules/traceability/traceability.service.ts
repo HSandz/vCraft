@@ -25,6 +25,8 @@ import { MediaService } from '../media/media.service.js';
 import type { UploadedFile } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { EMPTY_FARM_METRICS, FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { retailPromise } from '../retail/retail-rules.js';
+import { batchOrders, warnBatchOrders } from './batch-orders.js';
 import { Batch, Milestone } from './traceability.entities.js';
 import type { BatchStatus } from './traceability.entities.js';
 import type {
@@ -32,8 +34,10 @@ import type {
   CreateBatchDto,
   CreateMilestoneDto,
   MilestoneDto,
+  MyBatchQuery,
 } from './traceability.dto.js';
 import {
+  acceptsNewOrders,
   batchCapacity,
   canTransition,
   classifyBatchStage,
@@ -161,6 +165,9 @@ export class TraceabilityService {
         expectedHarvestOn: ['Ngày thu hoạch dự kiến không được trước ngày bắt đầu.'],
       });
     }
+    if (dto.saleEndsOn && dto.saleEndsOn < dto.startDate) {
+      throw invalid({ saleEndsOn: ['Ngày cuối nhận đơn không được trước ngày bắt đầu lô.'] });
+    }
     if ((dto.expectedQty || dto.harvestedQty != null) && !dto.expectedUnit) {
       throw invalid({ expectedUnit: ['Vui lòng chọn đơn vị cho sản lượng lô hoa.'] });
     }
@@ -183,6 +190,7 @@ export class TraceabilityService {
     productId: true,
     startDate: true,
     expectedHarvestOn: true,
+    saleEndsOn: true,
     expectedUnit: true,
     expectedQty: true,
     harvestedQty: true,
@@ -196,7 +204,7 @@ export class TraceabilityService {
     const batchIds = rows.map((r) => r.id);
     const [products, milestoneMeta] = await Promise.all([
       this.products.find({
-        select: { id: true, name: true },
+        select: { id: true, name: true, unit: true, categoryId: true },
         where: { id: In([...new Set(rows.map((r) => r.productId))]) },
       }),
       summarizeBatchMilestones(this.dataSource.manager, batchIds),
@@ -206,7 +214,8 @@ export class TraceabilityService {
       .filter((id): id is string => Boolean(id));
     const latestPhotos =
       latestIds.length > 0 ? await this.media.forOwners(MILESTONE_OWNER, latestIds) : new Map();
-    const productNameById = new Map(products.map((p) => [p.id, p.name]));
+    const today = vnDate(this.clock.now());
+    const productById = new Map(products.map((p) => [p.id, p]));
     const metaByBatch = new Map(milestoneMeta.map((row) => [row.batchId, row]));
     return rows.map((b) => {
       const meta = metaByBatch.get(b.id);
@@ -216,7 +225,11 @@ export class TraceabilityService {
         name: b.name,
         status: b.status,
         productId: b.productId,
-        productName: productNameById.get(b.productId) ?? '',
+        productName: productById.get(b.productId)?.name ?? '',
+        productUnit: productById.get(b.productId)?.unit,
+        categoryId: productById.get(b.productId)?.categoryId,
+        saleEndsOn: b.saleEndsOn,
+        acceptsNewOrders: acceptsNewOrders(b, today),
         startDate: b.startDate,
         expectedHarvestOn: b.expectedHarvestOn ?? null,
         expectedUnit: b.expectedUnit,
@@ -230,42 +243,72 @@ export class TraceabilityService {
     });
   }
 
-  async listMine(user: AuthUser, query: { productId?: string; status?: string; page: number }) {
+  private batchFilter(artisanId: string, query: MyBatchQuery) {
+    const qb = this.batches
+      .createQueryBuilder('b')
+      .innerJoin(Product, 'p', 'p.id = b.productId')
+      .where('b.artisanId = :artisanId AND p.artisanId = :artisanId', { artisanId });
+    if (query.productId) qb.andWhere('b.productId = :productId', { productId: query.productId });
+    if (query.status === 'public') qb.andWhere("b.status IN ('published','closed')");
+    else if (query.status === 'available') {
+      qb.andWhere("b.status = 'published' AND (b.saleEndsOn IS NULL OR b.saleEndsOn >= :today)", {
+        today: vnDate(this.clock.now()),
+      }).andWhere(
+        '(COALESCE(b.harvestedQty, b.expectedQty) IS NULL OR COALESCE(b.harvestedQty, b.expectedQty) > b.reservedQty)',
+      );
+    } else if (query.status) qb.andWhere('b.status = :status', { status: query.status });
+    if (query.categoryId)
+      qb.andWhere('p.categoryId = :categoryId', { categoryId: query.categoryId });
+    if (query.unit) qb.andWhere('COALESCE(b.expectedUnit, p.unit) = :unit', { unit: query.unit });
+    if (query.deliverOn)
+      qb.andWhere(
+        '(b.harvestedQty > 0 OR (b.harvestedQty IS NULL AND (b.expectedHarvestOn IS NULL OR b.expectedHarvestOn <= :deliverOn)))',
+        { deliverOn: query.deliverOn },
+      );
+    if (query.q) {
+      const like = (key: string) => this.dialect.accentInsensitiveLike(key, 'q');
+      qb.andWhere(`(${like('b.code')} OR ${like('b.name')} OR ${like('p.name')})`, {
+        q: `%${escapeLike(query.q)}%`,
+      });
+    }
+    if (query.sort === 'name') return qb.orderBy('LOWER(b.name)', 'ASC').addOrderBy('b.id', 'ASC');
+    if (query.sort === 'harvest' || query.sort === 'sale') {
+      const field = query.sort === 'harvest' ? 'b.expectedHarvestOn' : 'b.saleEndsOn';
+      return qb
+        .orderBy(`CASE WHEN ${field} IS NULL THEN 1 ELSE 0 END`, 'ASC')
+        .addOrderBy(field, 'ASC')
+        .addOrderBy('b.id', 'ASC');
+    }
+    return qb.orderBy('b.createdAt', 'DESC').addOrderBy('b.id', 'DESC');
+  }
+
+  private summaryQuery(artisanId: string, query: MyBatchQuery) {
+    return this.batchFilter(artisanId, query).select(
+      Object.keys(TraceabilityService.SUMMARY_SELECT).map((key) => `b.${key}`),
+    );
+  }
+
+  async listMine(user: AuthUser, query: MyBatchQuery & { page: number }) {
     const profile = await this.artisanProfile(user);
-    const where: Record<string, unknown> = { artisanId: profile.id };
-    if (query.productId) where.productId = query.productId;
-    if (query.status === 'public') where.status = In(['published', 'closed']);
-    else if (query.status) where.status = query.status;
-    const [rows, total] = await this.batches.findAndCount({
-      select: TraceabilityService.SUMMARY_SELECT,
-      where,
-      order: { createdAt: 'DESC', id: 'DESC' },
-      skip: (query.page - 1) * 20,
-      take: 20,
-    });
+    const [rows, total] = await this.summaryQuery(profile.id, query)
+      .offset((query.page - 1) * 20)
+      .limit(20)
+      .getManyAndCount();
     return { total, items: await this.batchSummaries(rows) };
   }
 
   /**
    * Tổng hợp bảng giai đoạn toàn vườn (FARM-04):
-   * - `items`: tải tối đa `BOARD_MAX_ITEMS` thẻ gần nhất (không N+1, không đọc cột text lớn `story`).
+   * - `items`: tải tối đa `BOARD_MAX_ITEMS` thẻ đầu theo bộ lọc và thứ tự đã chọn (không N+1, không đọc cột text lớn `story`).
    * - `stageCounts`: luôn đếm đủ 100% toàn vườn khớp bộ lọc, kể cả khi vườn có hơn 500 lô, bằng cách
    *   quét theo từng khối tối giản (`id`, `status`, `deliveredQty`) và chỉ đọc mốc cho lô chưa chốt
    *   (`draft` hoặc `published` có `deliveredQty = 0`).
    */
-  async boardMine(user: AuthUser, query: { productId?: string; status?: string }) {
+  async boardMine(user: AuthUser, query: MyBatchQuery) {
     const profile = await this.artisanProfile(user);
-    const where: Record<string, unknown> = { artisanId: profile.id };
-    if (query.productId) where.productId = query.productId;
-    if (query.status === 'public') where.status = In(['published', 'closed']);
-    else if (query.status) where.status = query.status;
-
-    const [rows, total] = await this.batches.findAndCount({
-      select: TraceabilityService.SUMMARY_SELECT,
-      where,
-      order: { createdAt: 'DESC', id: 'DESC' },
-      take: TraceabilityService.BOARD_MAX_ITEMS,
-    });
+    const [rows, total] = await this.summaryQuery(profile.id, query)
+      .limit(TraceabilityService.BOARD_MAX_ITEMS)
+      .getManyAndCount();
     const items = await this.batchSummaries(rows);
     const stageCounts = emptyStageCounts();
     for (const item of items) {
@@ -275,13 +318,11 @@ export class TraceabilityService {
     // Nếu toàn vườn có nhiều hơn số thẻ đã tải, quét tiếp từng trang tối giản để tổng từng cột vẫn chính xác 100%.
     if (total > items.length) {
       for (let skip = items.length; skip < total; skip += TraceabilityService.BOARD_COUNT_CHUNK) {
-        const chunk = await this.batches.find({
-          select: { id: true, status: true, deliveredQty: true },
-          where,
-          order: { createdAt: 'DESC', id: 'DESC' },
-          skip,
-          take: TraceabilityService.BOARD_COUNT_CHUNK,
-        });
+        const chunk = await this.batchFilter(profile.id, query)
+          .select(['b.id', 'b.status', 'b.deliveredQty', 'b.harvestedQty', 'b.expectedQty'])
+          .offset(skip)
+          .limit(TraceabilityService.BOARD_COUNT_CHUNK)
+          .getMany();
         if (chunk.length === 0) break;
         const needStageIds = chunk
           .filter(
@@ -299,6 +340,8 @@ export class TraceabilityService {
             classifyBatchStage({
               status: row.status,
               deliveredQty: row.deliveredQty,
+              harvestedQty: row.harvestedQty,
+              expectedQty: row.expectedQty,
               latestStage: latestById.get(row.id) ?? null,
             })
           ] += 1;
@@ -371,6 +414,7 @@ export class TraceabilityService {
           expectedUnit:
             dto.expectedQty || dto.harvestedQty != null ? (dto.expectedUnit ?? null) : null,
           expectedHarvestOn: dto.expectedHarvestOn ?? null,
+          saleEndsOn: dto.saleEndsOn ?? null,
           story: dto.story ?? null,
           status: 'draft',
           contentUpdatedAt: this.clock.now(),
@@ -391,11 +435,17 @@ export class TraceabilityService {
   async update(user: AuthUser, id: string, dto: BatchDto) {
     await this.dataSource.transaction(async (manager) => {
       const batch = await this.lockEditableBatch(manager, user, id);
-      this.validateBatchDates(dto, vnDate(this.clock.now()));
+      const nextHarvestOn =
+        dto.expectedHarvestOn === undefined ? batch.expectedHarvestOn : dto.expectedHarvestOn;
+      const nextSaleEnd = dto.saleEndsOn === undefined ? batch.saleEndsOn : dto.saleEndsOn;
+      this.validateBatchDates(
+        { ...dto, expectedHarvestOn: nextHarvestOn, saleEndsOn: nextSaleEnd },
+        vnDate(this.clock.now()),
+      );
       const earliest = await manager
         .getRepository(Milestone)
         .createQueryBuilder('m')
-        .select('MIN(m.doneOn)', 'min')
+        .select('CAST(MIN(m.doneOn) AS VARCHAR)', 'min')
         .where('m.batchId = :id', { id })
         .getRawOne<{ min: string | null }>();
       if (earliest?.min && dto.startDate > earliest.min) {
@@ -407,12 +457,30 @@ export class TraceabilityService {
       const nextHarvested = dto.harvestedQty === undefined ? batch.harvestedQty : dto.harvestedQty;
       const nextCapacity = nextHarvested ?? nextExpected;
       if (
-        batch.reservedQty > 0 &&
-        dto.expectedUnit &&
-        batch.expectedUnit &&
-        dto.expectedUnit !== batch.expectedUnit
-      )
-        throw conflict('Không đổi đơn vị khi lô đã có hàng giữ chỗ.', 'BATCH_UNIT_RESERVED');
+        batch.reservedQty > batch.deliveredQty &&
+        !nextHarvestOn &&
+        nextHarvested === null &&
+        (batch.expectedHarvestOn || batch.harvestedQty !== null)
+      ) {
+        throw invalid({
+          expectedHarvestOn: [
+            'Còn đơn đang giữ hàng. Hãy giữ ngày dự kiến thu hoặc xác nhận sản lượng thực thu.',
+          ],
+        });
+      }
+      if (batch.reservedQty > 0 && dto.expectedUnit) {
+        const unit =
+          batch.expectedUnit ??
+          (
+            await manager.findOneOrFail(Product, {
+              where: { id: batch.productId },
+              select: { unit: true },
+              lock: { mode: 'pessimistic_read' },
+            })
+          ).unit;
+        if (dto.expectedUnit !== unit)
+          throw conflict('Không đổi đơn vị khi lô đã có hàng giữ chỗ.', 'BATCH_UNIT_RESERVED');
+      }
       if (batch.reservedQty > 0 && (nextCapacity === null || nextCapacity < batch.reservedQty)) {
         throw conflict(
           `Không thể giảm sản lượng lô xuống dưới số lượng đang giữ chỗ (${batch.reservedQty.toLocaleString('vi-VN')}).`,
@@ -420,6 +488,12 @@ export class TraceabilityService {
           batchCapacity(batch),
         );
       }
+      const delayed =
+        nextHarvested === null &&
+        nextHarvestOn &&
+        ((batch.harvestedQty ?? 0) > 0 ||
+          !batch.expectedHarvestOn ||
+          batch.expectedHarvestOn < nextHarvestOn);
       Object.assign(batch, {
         name: dto.name,
         variety: dto.variety ?? null,
@@ -429,11 +503,14 @@ export class TraceabilityService {
         harvestedQty: nextHarvested,
         expectedUnit:
           nextExpected || nextHarvested != null ? (dto.expectedUnit ?? batch.expectedUnit) : null,
-        expectedHarvestOn: dto.expectedHarvestOn ?? null,
+        expectedHarvestOn: nextHarvestOn,
+        saleEndsOn: nextSaleEnd,
         story: dto.story ?? null,
         contentUpdatedAt: this.clock.now(),
       });
       await manager.getRepository(Batch).save(batch);
+      if (delayed && batch.reservedQty > batch.deliveredQty)
+        await warnBatchOrders(manager, this.notifications, batch, 'harvest');
     });
     return this.getMine(user, id);
   }
@@ -686,6 +763,9 @@ export class TraceabilityService {
       startDate: batch.startDate,
       expectedHarvestOn: batch.expectedHarvestOn,
       ...batchCapacity(batch),
+      saleEndsOn: batch.saleEndsOn,
+      acceptsNewOrders: acceptsNewOrders(batch, today),
+      ...retailPromise(this.clock.now()),
       expectedUnit: batch.expectedUnit,
       story: batch.story,
       publishedAt: batch.publishedAt?.toISOString() ?? null,
@@ -745,12 +825,19 @@ export class TraceabilityService {
       .getManyAndCount();
     const summaries = await this.batchSummaries(rows);
     const artisans = await this.profiles.findBy({ id: In(rows.map((r) => r.artisanId)) });
+    const { retail, wholesale } = await batchOrders(
+      this.dataSource.manager,
+      rows.map((r) => r.id),
+    );
     return {
       total,
       items: summaries.map((s, i) => ({
         ...s,
         artisanName: artisans.find((a) => a.id === rows[i]!.artisanId)?.name ?? '',
         revokeReason: rows[i]!.revokeReason,
+        affectedRetail: retail.filter((o) => o.batchId === s.id).length,
+        affectedWholesale: new Set(wholesale.filter((o) => o.batchId === s.id).map((o) => o.id))
+          .size,
       })),
     };
   }
@@ -779,6 +866,7 @@ export class TraceabilityService {
         actorId: adminId,
         reason,
       });
+      await warnBatchOrders(manager, this.notifications, batch, 'revoked');
       const hidden = await this.catalog.hideIfNoPublicBatch(manager, batch.productId);
       const profile = await manager
         .getRepository(ArtisanProfile)
@@ -812,6 +900,24 @@ export class TraceabilityService {
         from: 'revoked',
         to: batch.status,
         actorId: adminId,
+      });
+      await warnBatchOrders(manager, this.notifications, batch, 'restored');
+      const product = await manager.findOneOrFail(Product, {
+        where: { id: batch.productId },
+        select: { id: true, name: true, status: true },
+      });
+      const { accountId } = await manager.findOneOrFail(ArtisanProfile, {
+        where: { id: batch.artisanId },
+        select: { accountId: true },
+      });
+      const hidden = product.status === 'hidden';
+      await this.notifications.notify(manager, [accountId], {
+        type: 'batch.restored',
+        title: `BQL đã khôi phục lô ${batch.code}`,
+        body: hidden
+          ? `Sản phẩm “${product.name}” vẫn tạm ẩn. Kiểm tra thông tin và chọn Hiển thị sản phẩm khi vườn sẵn sàng.`
+          : 'Nhật ký đã mở lại cho người xem. Kiểm tra lịch giao của các đơn có liên quan.',
+        link: hidden ? `/quan-ly/san-pham?id=${product.id}` : `/quan-ly/lo/${batch.id}`,
       });
     });
     return { id };

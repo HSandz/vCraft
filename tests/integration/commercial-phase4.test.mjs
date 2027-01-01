@@ -438,6 +438,29 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     expect(openapi.status).toBe(200);
     expect(openapi.body.openapi).toBe('3.1.0');
     expect(openapi.body.paths['/auth/me/anonymize']).toBeDefined();
+    const paths = openapi.body.paths;
+    for (const [path, method] of [
+      ['/quotation-requests', 'post'],
+      ['/quotation-requests/{id}/send', 'post'],
+      ['/payments/webhooks/{provider}', 'post'],
+      ['/orders/{id}/payments', 'get'],
+      ['/my/buyer-dashboard', 'get'],
+      ['/my/work', 'get'],
+      ['/tour-experiences', 'get'],
+      ['/allocations/{id}/batches', 'put'],
+      ['/admin/shipments/{id}/reconcile-items', 'post'],
+    ])
+      expect(paths[path]?.[method], path).toBeDefined();
+    for (const path of ['/requests', '/payments/{provider}/webhook', '/tours/experiences'])
+      expect(paths[path]).toBeUndefined();
+    const fields = (path, method) =>
+      paths[path][method].requestBody.content['application/json'].schema.properties;
+    expect(fields('/my/batches/{id}', 'put').saleEndsOn).toMatchObject({ format: 'date' });
+    expect(fields('/allocations/{id}/shipments', 'post').items.items.required).toEqual([
+      'refId',
+      'quantity',
+    ]);
+    expect(fields('/cart/checkout', 'post').deliveryOn.format).toBe('date');
 
     expect((await new Client(ctx.url).get('/api/metrics')).status).toBe(401);
     expect((await buyer.client.get('/api/metrics')).status).toBe(403);

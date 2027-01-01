@@ -29,6 +29,16 @@ function makeBooking(overrides: Partial<TourBookingSummary>): TourBookingSummary
 describe('booking-priority (VISIT-02)', () => {
   const today = '2026-12-26';
 
+  it('hết giờ trong ngày hoặc hết hạn giữ chỗ thì đưa vào lịch sử trước cả lượt quét nền', () => {
+    const finished = { ...makeBooking({ visitDate: today }), visitEnded: true };
+    const expired = { ...makeBooking({ status: 'pending_payment' }), holdExpired: true };
+    expect(partitionTourBookings([finished, expired], today).counts).toMatchObject({
+      pending: 0,
+      upcoming: 0,
+      past: 2,
+    });
+  });
+
   it('places pending payment and soonest upcoming bookings ahead of cancelled/past history', () => {
     const items = [
       makeBooking({

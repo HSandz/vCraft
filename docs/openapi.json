@@ -505,6 +505,68 @@
         }
       }
     },
+    "/auth/me/contact-request": {
+      "post": {
+        "tags": [
+          "Auth & Privacy"
+        ],
+        "summary": "Nhờ BQL liên hệ qua tài khoản về dữ liệu cá nhân hoặc hồ sơ vườn tạm ngưng",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "topic"
+                ],
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "enum": [
+                      "privacy",
+                      "suspended_farm"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã tiếp nhận hoặc đã gửi trong giờ qua"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          },
+          "409": {
+            "description": "Trạng thái hồ sơ đã thay đổi hoặc chưa có người nhận"
+          },
+          "429": {
+            "description": "Quá số yêu cầu trong một giờ"
+          }
+        }
+      }
+    },
     "/auth/me/privacy-export": {
       "get": {
         "tags": [
@@ -542,11 +604,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -567,15 +629,28 @@
         }
       }
     },
-    "/requests": {
+    "/quotation-requests": {
       "post": {
         "tags": [
           "Wholesale"
         ],
-        "summary": "Tạo/gửi yêu cầu báo giá sỉ (RFQ)",
+        "summary": "Tạo bản nháp yêu cầu báo giá sỉ",
         "security": [
           {
             "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Bắt buộc khi gửi lineItems hoặc targetArtisanSlugs.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
           }
         ],
         "responses": {
@@ -585,7 +660,239 @@
         }
       }
     },
-    "/payments/{provider}/webhook": {
+    "/quotation-requests/{id}/send": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Gửi yêu cầu báo giá sau khi xác minh thông tin",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID yêu cầu",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã gửi yêu cầu"
+          },
+          "422": {
+            "description": "Thiếu hoặc sai thông tin yêu cầu"
+          }
+        }
+      }
+    },
+    "/my/buyer-dashboard": {
+      "get": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Tổng quan giao dịch của người mua",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "serverNow, deposits, payments, receipts, wholesaleDeliveries theo từng phần, retailDeliveries, overdueDeliveries, upcomingTours, các việc báo giá và thống kê của khách."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/my/work": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Việc của vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "operations bao gồm đơn lẻ, chuyến giao, phần việc và lịch đón. state phân biệt action, waiting, moving và issue. dueKind của chuyến phân biệt lịch hẹn, cam kết và hạn giao bù."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/orders/{id}/payments": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Các khoản phải trả và chứng từ của đơn sỉ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn sỉ",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trả serverNow, due, depositDueAt, depositExpired, paymentBlocked, history và documents. Không trả mã cũ trong checkoutJson khi không còn được thanh toán. Đơn trước quy trình thương mại trả null."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Tạo yêu cầu thanh toán cho khoản hiện tại",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn sỉ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "provider"
+                ],
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "vietqr",
+                      "vnpay",
+                      "momo",
+                      "sepay",
+                      "manual_bank"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo yêu cầu"
+          },
+          "403": {
+            "description": "Không phải người mua đã xác minh"
+          },
+          "409": {
+            "description": "Đã hết hạn, lô bị thu hồi, đã trả hoặc biên lai đang chờ đối soát (RECEIPT_PENDING)"
+          }
+        }
+      }
+    },
+    "/payments/{id}/recreate": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Tạo lại mã đã hết hạn cho cùng khoản cần trả",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID yêu cầu thanh toán",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Đã cấp mã mới"
+          },
+          "403": {
+            "description": "Không có quyền"
+          },
+          "409": {
+            "description": "Mã cũ còn hạn, khoản đã thanh toán, đổi số tiền, không còn đủ điều kiện hoặc cần đặt lại vé"
+          }
+        }
+      }
+    },
+    "/payments/webhooks/{provider}": {
       "post": {
         "tags": [
           "Wholesale"
@@ -600,8 +907,52 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-payment-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "paymentRef",
+                  "externalEventId",
+                  "amountVnd",
+                  "timestamp"
+                ],
+                "properties": {
+                  "paymentRef": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "externalEventId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "amountVnd": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$"
+                  },
+                  "timestamp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Thời điểm Unix tính bằng mili giây"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Đã ghi nhận giao dịch"
@@ -674,7 +1025,69 @@
         ],
         "responses": {
           "200": {
-            "description": "Trạng thái hiện tại"
+            "description": "Trả status, expiresAt, reviewPending, receiptPending khi có biên lai đang đối soát cho cùng khoản, paymentBlocked khi có lô thu hồi và paymentClosed khi mã không còn áp dụng."
+          }
+        }
+      }
+    },
+    "/cart": {
+      "get": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Giỏ khách hoặc giỏ thành viên theo nguồn hàng và giờ chốt",
+        "responses": {
+          "200": {
+            "description": "Trả groups, revision, deliveryOn, cutoffHint, needsReview, count, payableCount và totalVnd."
+          }
+        }
+      }
+    },
+    "/cart/items": {
+      "put": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Đổi số lượng của quy cách và lô đã chọn",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "variantId",
+                  "quantity"
+                ],
+                "properties": {
+                  "variantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "batchId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "add": {
+                    "type": "boolean",
+                    "description": "Cộng thêm vào số đang có thay vì thay thế"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Giỏ hàng sau cập nhật"
+          },
+          "409": {
+            "description": "Giá trị đặt vượt tồn khả dụng hoặc không thể giao"
           }
         }
       }
@@ -695,11 +1108,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -729,6 +1142,11 @@
                     "type": "string",
                     "description": "revision của GET /cart"
                   },
+                  "deliveryOn": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Ngày giao khách vừa xem trong giỏ theo giờ Việt Nam, cùng phiên bản revision"
+                  },
                   "timeSlot": {
                     "type": "string"
                   },
@@ -745,7 +1163,111 @@
             "description": "Đã tạo nhóm đơn bán lẻ"
           },
           "409": {
-            "description": "Hết tồn hoặc biến động giá"
+            "description": "Tồn, giá, ngày giao hoặc khả năng nhận đơn của lô đã thay đổi"
+          }
+        }
+      }
+    },
+    "/retail-orders": {
+      "get": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Danh sách đơn mua lẻ của khách",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "pending_payment",
+                "processing",
+                "delivered",
+                "completed",
+                "closed"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trang {items, counts, total, page, pageSize}. Mỗi trang 20 đơn, counts đếm theo nhóm trên toàn bộ lịch sử của người mua hoặc vườn."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          },
+          "422": {
+            "description": "Nhóm hoặc số trang không hợp lệ"
+          }
+        }
+      }
+    },
+    "/my/retail-orders": {
+      "get": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Danh sách đơn bán lẻ của vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "pending_payment",
+                "processing",
+                "delivered",
+                "completed",
+                "closed"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trang {items, counts, total, page, pageSize}. Mỗi trang 20 đơn, counts đếm theo nhóm trên toàn bộ lịch sử của người mua hoặc vườn."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          },
+          "422": {
+            "description": "Nhóm hoặc số trang không hợp lệ"
           }
         }
       }
@@ -775,11 +1297,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -836,11 +1358,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -850,6 +1372,134 @@
           },
           "422": {
             "description": "Thiếu OTP hoặc ảnh PoD (POD_PHOTO_REQUIRED)"
+          }
+        }
+      }
+    },
+    "/retail-orders/{id}/report-missing": {
+      "post": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Khách báo chưa nhận hàng khi đơn đang giao quá hẹn hơn 24 giờ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn bán lẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã báo điều phối"
+          },
+          "403": {
+            "description": "Không phải khách của đơn"
+          },
+          "409": {
+            "description": "Chưa đủ điều kiện báo hoặc đơn đã đổi"
+          }
+        }
+      }
+    },
+    "/admin/retail-orders/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Điều phối tiếp nhận báo chưa nhận hàng, giữ nguyên trạng thái giao và tiền",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn bán lẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã tiếp nhận"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          },
+          "409": {
+            "description": "Đơn đã thay đổi hoặc không còn chờ tiếp nhận"
           }
         }
       }
@@ -879,11 +1529,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -949,11 +1599,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1016,11 +1666,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1061,6 +1711,1052 @@
         }
       }
     },
+    "/my/batches": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Lọc và sắp lô trong vườn trước khi phân trang",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "name",
+                "harvest",
+                "sale"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "published",
+                "closed",
+                "revoked",
+                "public",
+                "available"
+              ]
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "canh",
+                "bo",
+                "chau",
+                "lang",
+                "cay",
+                "hop"
+              ]
+            }
+          },
+          {
+            "name": "deliverOn",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lô thuộc vườn cùng số liệu giữ chỗ và hạn nhận đơn"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Tạo lô cho sản phẩm của vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "startDate",
+                  "productId"
+                ],
+                "properties": {
+                  "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "variety": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 160
+                  },
+                  "area": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120
+                  },
+                  "story": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5000
+                  },
+                  "expectedQty": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "harvestedQty": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "description": "Thực thu dương xác nhận có thể giao sớm. Số 0 là đã thu nhưng không có hàng."
+                  },
+                  "expectedUnit": {
+                    "enum": [
+                      "canh",
+                      "bo",
+                      "chau",
+                      "lang",
+                      "cay",
+                      "hop",
+                      null
+                    ]
+                  },
+                  "expectedHarvestOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "saleEndsOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date",
+                    "description": "Ngày cuối nhận đơn theo giờ Việt Nam, gồm cả ngày này. Gửi null để bỏ hạn."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo lô nháp"
+          },
+          "422": {
+            "description": "Thông tin lô không hợp lệ"
+          }
+        }
+      }
+    },
+    "/my/batches/{id}": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Chi tiết lô của vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID lô",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lô, nhật ký, hạn nhận đơn và sản lượng"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Cập nhật lô còn cho phép sửa",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID lô",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "startDate"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "variety": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 160
+                  },
+                  "area": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120
+                  },
+                  "story": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5000
+                  },
+                  "expectedQty": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "harvestedQty": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "description": "Thực thu dương xác nhận có thể giao sớm. Số 0 là đã thu nhưng không có hàng."
+                  },
+                  "expectedUnit": {
+                    "enum": [
+                      "canh",
+                      "bo",
+                      "chau",
+                      "lang",
+                      "cay",
+                      "hop",
+                      null
+                    ]
+                  },
+                  "expectedHarvestOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "saleEndsOn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date",
+                    "description": "Ngày cuối nhận đơn theo giờ Việt Nam, gồm cả ngày này. Gửi null để bỏ hạn."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã lưu lô"
+          },
+          "409": {
+            "description": "Lô không còn sửa được"
+          },
+          "422": {
+            "description": "Ngày hoặc sản lượng không phù hợp"
+          }
+        }
+      }
+    },
+    "/allocations/{id}/batches": {
+      "put": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Lưu toàn bộ nguồn theo lô hoặc theo dòng chưa cam kết",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID phần việc",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "oneOf": [
+                  {
+                    "required": [
+                      "items"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "batchIds"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "lineSources"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "batchIds": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "items": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "batchId",
+                        "allocatedQty"
+                      ],
+                      "properties": {
+                        "batchId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "allocatedQty": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  },
+                  "lineSources": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "rfqLineItemId",
+                        "batchId"
+                      ],
+                      "properties": {
+                        "rfqLineItemId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "batchId": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã lưu nguồn"
+          },
+          "409": {
+            "description": "Lô không khớp, đã ngừng bán hoặc thiếu sản lượng"
+          },
+          "422": {
+            "description": "Dữ liệu nguồn không hợp lệ"
+          }
+        }
+      }
+    },
+    "/orders/{id}/shipments": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Chuyến giao trong đơn theo phạm vi được xem",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn sỉ",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lịch hẹn, các dòng giao, địa chỉ, hạn giao bù, blockedReason và awaitingBalance. Chỉ người mua được nhận mã bàn giao còn hiệu lực."
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/my/shipments": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Chuyến theo vai trò và bộ lọc. Có historyPage thì phân trang riêng lịch sử.",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignedTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "manifestCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scheduledOn",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Ngày hẹn theo giờ Việt Nam"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "planned",
+                "in_transit",
+                "delivered",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "historyPage",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trả danh sách nếu bỏ historyPage. Khi phân trang, vườn và người giao nhận tất cả chuyến đang mở kèm lịch sử theo trang. Điều phối nhận trang của toàn bộ kết quả lọc."
+          }
+        }
+      }
+    },
+    "/allocations/{id}/shipments": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Lập chuyến. Vườn có thể đóng gói cùng lần lập chuyến trực tiếp cho toàn phần.",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID phần việc",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "timeSlot",
+                  "plannedQty"
+                ],
+                "properties": {
+                  "scheduledOn": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Ngày hẹn theo giờ Việt Nam"
+                  },
+                  "timeSlot": {
+                    "type": "string",
+                    "enum": [
+                      "04:00-07:00",
+                      "08:00-11:00",
+                      "14:00-17:00",
+                      "18:00-21:00"
+                    ]
+                  },
+                  "agreedAddress": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  },
+                  "changeNote": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "farm_delivery",
+                      "cooperative_cold_truck",
+                      "3pl",
+                      "pickup"
+                    ]
+                  },
+                  "shipperId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "plannedQty": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Số lượng theo dòng hợp đồng hoặc theo lô của đơn một mặt hàng. Mỗi mã chỉ xuất hiện một lần.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "refId",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "refId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  },
+                  "packBeforePlanning": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã lập chuyến"
+          },
+          "403": {
+            "description": "Không có quyền giao theo cách này"
+          },
+          "409": {
+            "description": "Lịch, nguồn hoặc số lượng không còn hợp lệ"
+          },
+          "422": {
+            "description": "Dữ liệu chuyến không hợp lệ"
+          }
+        }
+      }
+    },
+    "/orders/{id}/manifests": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Lập bảng kê xe lạnh cho nhiều phần của một đơn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn sỉ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "allocationIds",
+                  "timeSlot",
+                  "shipperId"
+                ],
+                "properties": {
+                  "scheduledOn": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Ngày hẹn theo giờ Việt Nam"
+                  },
+                  "timeSlot": {
+                    "type": "string",
+                    "enum": [
+                      "04:00-07:00",
+                      "08:00-11:00",
+                      "14:00-17:00",
+                      "18:00-21:00"
+                    ]
+                  },
+                  "agreedAddress": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  },
+                  "changeNote": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  },
+                  "allocationIds": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "shipperId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã lập bảng kê"
+          },
+          "403": {
+            "description": "Cần quyền điều phối"
+          },
+          "409": {
+            "description": "Không thể xếp các phần vào cùng chuyến"
+          }
+        }
+      }
+    },
+    "/shipments/{id}/dispatch": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Xuất chuyến hoặc báo sẵn sàng bàn giao tại vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID chuyến giao",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã cấp mã bàn giao cho khách"
+          },
+          "403": {
+            "description": "Không phải người thực hiện"
+          },
+          "409": {
+            "description": "Chưa đủ tiền, nguồn bị chặn hoặc đã hết hạn giao bù"
+          }
+        }
+      }
+    },
+    "/shipments/{id}/deliver": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Xác nhận bàn giao sau khi tải ảnh chứng từ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID chuyến giao",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "otp",
+                  "recipientName"
+                ],
+                "properties": {
+                  "otp": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}$"
+                  },
+                  "recipientName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "podNotes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã ghi nhận lượng thực giao"
+          },
+          "403": {
+            "description": "Sai quyền hoặc mã nhận"
+          },
+          "409": {
+            "description": "Chuyến không còn đủ điều kiện giao"
+          },
+          "422": {
+            "description": "Thiếu ảnh hoặc sai dữ liệu"
+          }
+        }
+      }
+    },
+    "/admin/shipments/{id}/reconcile-items": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Điều phối bổ sung chi tiết chuyến cũ theo chứng từ, chỉ khi phần hàng chưa chốt",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID chuyến giao",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items",
+                  "reason"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Số lượng theo dòng hợp đồng hoặc theo lô của đơn một mặt hàng. Mỗi mã chỉ xuất hiện một lần.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "refId",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "refId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã lưu chi tiết"
+          },
+          "403": {
+            "description": "Cần quyền điều phối"
+          },
+          "409": {
+            "description": "Chuyến đã ghi chi tiết hoặc không còn đủ điều kiện"
+          },
+          "422": {
+            "description": "Mã hoặc số lượng không khớp"
+          }
+        }
+      }
+    },
     "/shipments/{id}/fail": {
       "post": {
         "tags": [
@@ -1086,11 +2782,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1149,11 +2845,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1212,11 +2908,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1245,7 +2941,7 @@
             "description": "Phần hàng chờ kiểm nhận"
           },
           "409": {
-            "description": "Còn chuyến chưa xong (SHIPMENT_STILL_OPEN)"
+            "description": "Còn chuyến chưa xong hoặc thiếu dữ liệu theo dòng và lô"
           }
         }
       }
@@ -1275,11 +2971,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1321,11 +3017,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1522,11 +3218,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1624,6 +3320,25 @@
         "tags": [
           "Catalog & Map"
         ],
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          }
+        ],
         "summary": "Danh sách sản phẩm công khai (kèm hoverCover, hasBatch, seasonMonths, retailOffer)",
         "responses": {
           "200": {
@@ -1685,10 +3400,68 @@
         }
       }
     },
+    "/artisans": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Danh bạ nhà vườn công khai theo mùa và loại hoa",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách nhà vườn phân trang"
+          }
+        }
+      }
+    },
     "/map/artisans": {
       "get": {
         "tags": [
           "Catalog & Map"
+        ],
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          }
         ],
         "summary": "Danh sách ghim nhà vườn công khai (kèm ảnh vườn cover, điện thoại công khai, trạng thái mở cửa và trải nghiệm)",
         "responses": {
@@ -1704,19 +3477,6 @@
           "Tourism"
         ],
         "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (kèm nextSlot và danh sách slots 14 ngày)",
-        "responses": {
-          "200": {
-            "description": "Danh sách trải nghiệm"
-          }
-        }
-      }
-    },
-    "/tours/experiences": {
-      "get": {
-        "tags": [
-          "Tourism"
-        ],
-        "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (tên gọi cũ giữ tương thích)",
         "responses": {
           "200": {
             "description": "Danh sách trải nghiệm"
@@ -1749,20 +3509,55 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "guests",
+                  "paymentMethod"
+                ],
+                "properties": {
+                  "guests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "vietqr",
+                      "vnpay",
+                      "momo",
+                      "sepay"
+                    ]
+                  },
+                  "expectedTotalVnd": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$",
+                    "description": "Tổng tiền khách đã xem sau ưu đãi"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Đã giữ chỗ và tạo vé pending_payment"
           },
           "409": {
-            "description": "Suất đã hết chỗ (SLOT_FULL)"
+            "description": "Suất không còn hợp lệ, hết chỗ hoặc giá thay đổi (TOUR_PRICE_CHANGED)"
           }
         }
       }
@@ -1792,11 +3587,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1860,11 +3655,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1903,11 +3698,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -1970,11 +3765,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -2037,11 +3832,11 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "description": "UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.",
             "schema": {
               "type": "string",
-              "minLength": 8,
-              "maxLength": 160
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -2353,6 +4148,19 @@
           }
         ],
         "parameters": [
+          {
+            "name": "issue",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "missing",
+                "overdue",
+                "suspended",
+                "revoked"
+              ]
+            }
+          },
           {
             "name": "q",
             "in": "query",

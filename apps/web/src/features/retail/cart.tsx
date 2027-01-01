@@ -6,7 +6,7 @@ import { Icon } from '../../components/icons';
 import { QuantityStepper } from '../../components/quantity-stepper';
 import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ErrorState, Loading, Photo, StatusPill } from '../../components/ui';
-import { unitName } from '../../lib/format';
+import { bundleNote, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { useSession } from '../auth/api';
 import { vnd } from '../payments/commercial';
@@ -61,10 +61,18 @@ export function CartPage() {
   );
 }
 
+type EditState = 'invalid' | 'saving' | null;
+const itemKey = (item: CartItem) => item.variantId + (item.batchId ?? '');
+
 function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
   const client = useQueryClient();
   const user = useSession().data?.user;
-  const saving = useIsMutating({ mutationKey: cartSaveKey }) > 0;
+  const [edits, setEdits] = useState<Record<string, EditState>>({});
+  const validLines = cart.groups.filter((g) => g.canTransact).flatMap((g) => g.items);
+  const saving =
+    useIsMutating({ mutationKey: cartSaveKey }) > 0 ||
+    validLines.some((i) => edits[itemKey(i)] === 'saving');
+  const needsReview = cart.needsReview || validLines.some((i) => edits[itemKey(i)] === 'invalid');
   const eligibleGroups = cart.groups.filter((group) => group.canTransact);
   const blockedGroups = cart.groups.filter((group) => !group.canTransact);
 
@@ -151,12 +159,14 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
                 <CartLine
                   key={item.variantId + (item.batchId ?? '')}
                   item={item}
-                  siblings={group.items}
+                  updateEdit={(state) =>
+                    setEdits((previous) => ({ ...previous, [itemKey(item)]: state }))
+                  }
                   farmCanTransact={group.canTransact}
                 />
               ))}
             </ul>
-            {group.canTransact && (
+            {group.canTransact && !needsReview && (
               <dl className={styles.subtotal}>
                 <div>
                   <dt>Tiền hoa</dt>
@@ -178,22 +188,30 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
       )}
       <aside className={styles.summary} aria-labelledby="cart-summary">
         <h2 id="cart-summary">Tóm tắt giỏ hàng</h2>
-        <dl className={styles.breakdown}>
-          <div>
-            <dt>Tiền hoa</dt>
-            <dd>{vnd(flowerSubtotal)}</dd>
-          </div>
-          {hasPayable && (
-            <div>
-              <dt>Phí giao ({eligibleGroups.length} nhà vườn)</dt>
-              <dd>{vnd(shippingSubtotal)}</dd>
-            </div>
-          )}
-        </dl>
-        <p className={styles.total}>
-          <span>Tổng dự kiến</span>
-          <strong>{vnd(cart.totalVnd)}</strong>
-        </p>
+        {needsReview ? (
+          <p role="alert" className={styles.overStock}>
+            Chỉnh số lượng hoặc bỏ dòng chưa thể mua trước khi thanh toán.
+          </p>
+        ) : (
+          <>
+            <dl className={styles.breakdown}>
+              <div>
+                <dt>Tiền hoa</dt>
+                <dd>{vnd(flowerSubtotal)}</dd>
+              </div>
+              {hasPayable && (
+                <div>
+                  <dt>Phí giao ({eligibleGroups.length} nhà vườn)</dt>
+                  <dd>{vnd(shippingSubtotal)}</dd>
+                </div>
+              )}
+            </dl>
+            <p className={styles.total}>
+              <span>Tổng dự kiến</span>
+              <strong>{vnd(cart.totalVnd)}</strong>
+            </p>
+          </>
+        )}
         {blockedGroups.length > 0 && hasPayable && (
           <p className={styles.hint}>
             Đã loại trừ {blockedGroups.length} nhà vườn tạm chưa nhận đơn mua lẻ khỏi tổng này.
@@ -202,7 +220,11 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
         <p className={styles.saving} role="status">
           {saving ? 'Đang cập nhật giỏ…' : ''}
         </p>
-        {hasPayable ? (
+        {hasPayable && (needsReview || saving) ? (
+          <Button type="button" disabled>
+            Tiếp tục thanh toán
+          </Button>
+        ) : hasPayable ? (
           <ActionLink to={signedIn ? '/thanh-toan' : '/dang-nhap?tiep-tuc=%2Fthanh-toan'}>
             Tiếp tục thanh toán
           </ActionLink>
@@ -231,11 +253,11 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
 
 function CartLine({
   item,
-  siblings,
+  updateEdit,
   farmCanTransact,
 }: {
   item: CartItem;
-  siblings: CartItem[];
+  updateEdit: (state: EditState) => void;
   farmCanTransact: boolean;
 }) {
   const client = useQueryClient();
@@ -285,10 +307,15 @@ function CartLine({
     },
     onError: (error) => {
       setRemoving(false);
+      void client.invalidateQueries({ queryKey: cartKey });
       notify.failure(error);
     },
-    onSettled: (_, __, submitted) => {
-      if (submitted.revision === revision.current) setEdited(null);
+    onSettled: (_, error, submitted) => {
+      if (submitted.revision === revision.current) {
+        const failed = !!error && submitted.quantity > 0;
+        if (!failed) setEdited(null);
+        updateEdit(failed ? 'invalid' : null);
+      }
     },
   });
 
@@ -315,16 +342,7 @@ function CartLine({
     [],
   );
 
-  const others = siblings.filter((row) => row !== item);
-  const availableStock =
-    item.stockQty -
-    others.reduce((n, r) => n + (r.variantId === item.variantId ? r.quantity : 0), 0);
-  const availableLot =
-    item.batchAvailable === null
-      ? Infinity
-      : item.batchAvailable -
-        others.reduce((n, r) => n + (r.batchId === item.batchId ? r.quantity : 0), 0);
-  const capacity = Math.max(0, Math.min(availableStock, availableLot));
+  const capacity = item.maxQuantity;
   const overStock =
     farmCanTransact && item.available && typeof draft === 'number' && draft > capacity;
 
@@ -333,6 +351,7 @@ function CartLine({
     setEdited(value);
     window.clearTimeout(timer.current);
     const valid = value !== '' && Number.isInteger(value) && value >= 1 && value <= capacity;
+    updateEdit(valid ? 'saving' : 'invalid');
     waiting.current = valid ? value : null;
     if (waiting.current !== null)
       timer.current = window.setTimeout(() => latestFlush.current(), SAVE_DELAY);
@@ -342,6 +361,7 @@ function CartLine({
     window.clearTimeout(timer.current);
     waiting.current = null;
     revision.current += 1;
+    updateEdit('saving');
     const snapshot = { ...item };
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) {
@@ -366,7 +386,15 @@ function CartLine({
         <Link to={'/hoa/' + item.productSlug}>{item.productName}</Link>
         <p>
           {item.label}
-          {item.batchCode && ' · Lô ' + item.batchCode}
+          {bundleNote(item.unit, item.bundleSize)}
+          {item.batchCode ? (
+            <>
+              {' · '}
+              <Link to={'/lo/' + item.batchCode}>Lô {item.batchCode}</Link>
+            </>
+          ) : (
+            ' · Vườn chọn lứa phù hợp'
+          )}
           {item.isSampleBox && ' · Hộp mẫu'}
         </p>
         {item.currentPrice && (
@@ -375,12 +403,15 @@ function CartLine({
           </p>
         )}
         {!farmCanTransact ? null : !item.available ? (
-          <StatusPill status="removed" label="Tạm ngừng bán" />
+          <p className={styles.overStock}>{item.availabilityReason ?? 'Tạm ngừng bán'}</p>
         ) : (
           <p id={stockId} className={overStock ? styles.overStock : undefined} aria-live="polite">
-            {overStock ? 'Chỉ còn ' : 'Còn '}
+            {overStock ? `Bạn chọn ${draft}, chỉ còn ` : 'Còn '}
             {capacity.toLocaleString('vi-VN')} {unitName[item.unit]}
-            {overStock && ', hãy giảm số lượng.'}
+            {overStock &&
+              (capacity > 0
+                ? ', hãy giảm số lượng.'
+                : '. Hãy bỏ dòng này hoặc giảm số lượng ở dòng cùng lô.')}
           </p>
         )}
       </div>
@@ -400,6 +431,18 @@ function CartLine({
           invalid={overStock}
           describedBy={farmCanTransact && item.available ? stockId : undefined}
         />
+        {save.isError && edited !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              setEdited(null);
+              updateEdit(null);
+              save.reset();
+            }}
+          >
+            Dùng lại số đã lưu ({item.quantity})
+          </button>
+        )}
         <div className={styles.lineEnd}>
           {item.currentPrice && (
             <strong>{vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}</strong>

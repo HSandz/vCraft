@@ -26,6 +26,10 @@ export interface BatchSummary {
   availableQty: number | null;
   milestoneCount: number;
   expectedHarvestOn?: string | null;
+  productUnit?: string;
+  categoryId?: string;
+  saleEndsOn?: string | null;
+  acceptsNewOrders?: boolean;
   latestStage?: string | null;
   latestMilestoneOn?: string | null;
   latestPhoto?: Media | null;
@@ -43,12 +47,14 @@ export interface BatchBoardResponse {
  * Đếm theo toàn vườn (gồm cả lô bị thu hồi tách riêng), không suy diễn từ trang đầu hay fallback phân trang cũ.
  */
 export function fetchMyBatchesBoard(
-  filter: { status?: string; productId?: string } = {},
+  filter: { status?: string; productId?: string; q?: string; sort?: string } = {},
   signal?: AbortSignal,
 ): Promise<BatchBoardResponse> {
   const qs = new URLSearchParams();
   if (filter.status) qs.set('status', filter.status);
   if (filter.productId) qs.set('productId', filter.productId);
+  if (filter.q) qs.set('q', filter.q);
+  if (filter.sort) qs.set('sort', filter.sort);
   const suffix = qs.toString() ? `?${qs}` : '';
   return apiFetch<BatchBoardResponse>(`${myBatchesBoardPath}${suffix}`, { signal });
 }

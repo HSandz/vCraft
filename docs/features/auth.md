@@ -6,6 +6,14 @@
 
 Các đoạn lịch sử bên dưới (các vòng 5–10, Phase 4…) viết khi còn các vai trò `buyer`/`artisan`/`artisan_staff`. Từ nay các vai trò đó không còn trong CSDL: đọc "khách mua" là thành viên đang mua hàng, "chủ vườn/nhân viên vườn" là thành viên có nhà vườn.
 
+## Đọc nội dung đồng ý và yêu cầu liên hệ
+
+Trên form đăng ký, mở [thông tin xử lý dữ liệu và giao dịch](../../apps/web/src/features/auth/registration-notice.tsx), đọc mục đích sử dụng, bên được chia sẻ và cách thực hiện quyền cá nhân. Đóng bảng để tiếp tục điền. Mở nội dung không tự chọn ô đồng ý. Máy chủ vẫn kiểm tra khi đăng ký.
+
+Thành viên đang hoạt động có thể chọn **Nhờ Ban quản lý liên hệ** và xác nhận. `POST /api/auth/me/contact-request` nhận chủ đề `privacy` cho hỗ trợ dữ liệu hoặc `suspended_farm` cho chủ vườn tạm ngưng. [Dịch vụ hồ sơ](../../apps/api/src/modules/auth/profile.service.ts) lấy danh tính từ phiên, kiểm tra quyền và trạng thái vườn. Thông báo riêng tư dẫn quản trị viên tới tài khoản, thông báo vườn dẫn người xét duyệt tới hồ sơ. BQL chủ động liên hệ qua thông tin đã lưu.
+
+Cùng chủ đề và hồ sơ trong một giờ chỉ báo một lần. API giới hạn bốn lượt mỗi giờ trên tài khoản và kiểm tra khóa chống lặp. Thiếu người nhận hợp lệ thì trả lỗi để thử lại. Yêu cầu liên hệ không tự xóa dữ liệu, mở khóa hay duyệt vườn. Xem [kiểm thử tài khoản và nhà vườn](../../tests/integration/auth-artisans.test.mjs).
+
 ## Mô hình thành viên (plans/003)
 
 **Ý tưởng.** Mọi người tự đăng ký với email, mật khẩu, họ tên và đồng ý chính sách, trở thành **thành viên** (`accounts.role = 'member'`). Thành viên dùng chung mọi chức năng mua hàng, tham quan, báo giá, nhắn tin, đánh giá và khiếu nại. Muốn bán hoa, thành viên **mở nhà vườn** như mở shop trên một sàn thương mại: nộp hồ sơ, BQL duyệt, rồi có thêm "Kênh nhà vườn" (chi tiết ở [artisans](artisans.md#mo-nha-vuon)). Họ vẫn mua hàng như cũ. BQL (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`) và `shipper` là **tài khoản nội bộ**, không có quyền thành viên, để tách nhiệm vụ.

@@ -53,7 +53,7 @@ export class RequestDraftingService {
   /** QT-BG-02 + QT-TK-11: nhà vườn công khai, không phải nhà vườn của chính người yêu cầu (chủ hoặc nhân viên). */
   private async suitableArtisanIds(
     manager: EntityManager,
-    categoryId: string,
+    categoryIds: string[],
     buyerId: string,
   ): Promise<string[]> {
     const rows = await manager
@@ -63,7 +63,7 @@ export class RequestDraftingService {
       .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
       .select('DISTINCT p.artisanId', 'artisanId')
       .where("p.status = 'visible'")
-      .andWhere('p.categoryId = :categoryId', { categoryId })
+      .andWhere('p.categoryId IN (:...categoryIds)', { categoryIds })
       .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true })
       .andWhere('ap.accountId <> :buyerId', { buyerId })
@@ -84,7 +84,7 @@ export class RequestDraftingService {
 
   async suitableCount(user: AuthUser, categoryId: string): Promise<{ count: number }> {
     return {
-      count: (await this.suitableArtisanIds(this.dataSource.manager, categoryId, user.id)).length,
+      count: (await this.suitableArtisanIds(this.dataSource.manager, [categoryId], user.id)).length,
     };
   }
 
@@ -278,17 +278,8 @@ export class RequestDraftingService {
       const lines = await listRfqLines(manager, id);
       let recipients: string[];
       if (request.scope === 'general') {
-        recipients = [
-          ...new Set(
-            (
-              await Promise.all(
-                [...new Set([request.categoryId, ...lines.map((line) => line.categoryId)])].map(
-                  (id) => this.suitableArtisanIds(manager, id, request.buyerId),
-                ),
-              )
-            ).flat(),
-          ),
-        ];
+        const categories = new Set([request.categoryId, ...lines.map((line) => line.categoryId)]);
+        recipients = await this.suitableArtisanIds(manager, [...categories], request.buyerId);
         if (recipients.length === 0) {
           throw invalid({
             categoryId: [

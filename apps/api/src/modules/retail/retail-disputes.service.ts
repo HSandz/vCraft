@@ -1,3 +1,4 @@
+import { readQueries } from '../../common/queries.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Not, type DataSource, type EntityManager } from 'typeorm';
@@ -174,16 +175,22 @@ export class RetailDisputeService {
     const claim = await this.claim(manager, id);
     const order = await this.order(manager, claim.retailOrderId);
     await this.assertView(manager, user, claim, order);
-    const [buyer, farm, history, customer, garden] = await Promise.all([
-      this.media.forOwners(claimOwner, [id]),
-      this.media.forOwners(counterOwner, [id]),
-      this.history.list(manager, 'dispute', id),
-      manager.findOneOrFail(Account, { select: { fullName: true }, where: { id: claim.buyerId } }),
-      manager.findOneOrFail(ArtisanProfile, {
-        select: { name: true },
-        where: { id: order.artisanId },
-      }),
-    ]);
+    const [buyer, farm, history, customer, garden] = await readQueries(
+      manager,
+      () => this.media.forOwners(claimOwner, [id]),
+      () => this.media.forOwners(counterOwner, [id]),
+      () => this.history.list(manager, 'dispute', id),
+      () =>
+        manager.findOneOrFail(Account, {
+          select: { fullName: true },
+          where: { id: claim.buyerId },
+        }),
+      () =>
+        manager.findOneOrFail(ArtisanProfile, {
+          select: { name: true },
+          where: { id: order.artisanId },
+        }),
+    );
     return {
       ...claim,
       code: order.code,

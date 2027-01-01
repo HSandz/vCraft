@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
+import type { DeliveryItem } from '../orders/order.entities.js';
 
 /** Bảng kê chuyến giao: một mã gom nhiều lô hàng giao cùng chuyến. */
 @Entity('shipment_manifests')
@@ -95,6 +96,18 @@ export class Shipment {
 
   @Column({ type: 'varchar', length: 11 })
   timeSlot!: string;
+
+  @Column({ type: 'date', nullable: true })
+  scheduledOn!: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  changeNote!: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  agreedAddress!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  items!: DeliveryItem[] | null;
 
   @Column({ type: 'uuid', nullable: true })
   shipperId!: string | null;

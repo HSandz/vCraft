@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Client,
+  addStaff,
   PASSWORD,
   adminClient,
   boot,
@@ -644,5 +646,47 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
       [buyer.id],
     );
     expect(rows[0].n).toBe(1);
+  });
+
+  it('nhờ liên hệ đúng hồ sơ và đúng quyền, không nhận nội dung tự do, gửi lặp không tạo thêm thông báo', async () => {
+    const ops = await adminClient(ctx);
+    const garden = await makeArtisan(ctx, ops);
+    const colleague = await makeBuyer(ctx, 'staffcontact');
+    await addStaff(garden, colleague.email);
+    const request = (client, topic, key = randomUUID()) =>
+      client.post(
+        '/api/auth/me/contact-request',
+        { topic },
+        { headers: { 'Idempotency-Key': key } },
+      );
+    expect((await request(garden.client, 'suspended_farm')).status).toBe(409);
+    expect(
+      (
+        await ops.post(`/api/admin/artisans/${garden.profileId}/suspend`, {
+          reason: 'Cần đối chiếu hồ sơ vườn',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await request(colleague.client, 'suspended_farm')).status).toBe(403);
+    expect((await request(garden.client, 'suspended_farm')).status).toBe(200);
+    expect((await request(ops, 'privacy')).status).toBe(403);
+    expect((await request(colleague.client, 'other')).status).toBe(422);
+    const key = randomUUID();
+    expect((await request(colleague.client, 'privacy', key)).body).toMatchObject({ sent: true });
+    expect((await request(colleague.client, 'privacy', key)).status).toBe(200);
+    const notices = (await ops.get('/api/notifications?review=1&pageSize=50')).body.items;
+    const personal = notices.filter((n) => n.link === `/quan-tri/tai-khoan?ma=${colleague.id}`);
+    expect(personal).toHaveLength(1);
+    expect(personal[0].type).toBe('account.privacy_contact');
+    expect(JSON.stringify(personal)).not.toContain(colleague.email);
+    expect(notices).toContainEqual(
+      expect.objectContaining({
+        type: 'artisan.contact_requested',
+        link: `/quan-tri/duyet-nha-vuon/${garden.profileId}`,
+      }),
+    );
+    const api = `/api/admin/accounts?id=${colleague.id}`;
+    expect((await ops.get(api)).body).toMatchObject({ total: 1, items: [{ id: colleague.id }] });
+    expect((await garden.client.get(api)).status).toBe(403);
   });
 });

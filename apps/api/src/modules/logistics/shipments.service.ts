@@ -22,8 +22,30 @@ import { RateLimiter, MINUTE } from '../auth/rate-limit.js';
 import { MediaService, type MediaView } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { writeManager } from '../operations/idempotency.js';
-import { checkPackingLots, recordBatchDelivery } from '../orders/batch-capacity.js';
-import { Allocation, Order } from '../orders/order.entities.js';
+import {
+  checkPackingLots,
+  lockBatchesOrdered,
+  recordBatchDelivery,
+} from '../orders/batch-capacity.js';
+import {
+  assertHarvest,
+  deliveryHold,
+  listDeliveryLots,
+  replacementHold,
+} from '../orders/delivery-readiness.js';
+import {
+  deliverySources,
+  deliveredItems,
+  remainingItems,
+  selectItems,
+  itemTotal,
+} from '../orders/delivery-items.js';
+import { deliveryRefund } from '../orders/short-delivery.js';
+import { orderBalances } from '../payments/order-balances.js';
+import { orderReceiptWaiting } from '../payments/bank-receipts.js';
+import { allocationSubtotal } from '../payments/money.js';
+import { Allocation, AllocationBatch, Order, type DeliveryItem } from '../orders/order.entities.js';
+import { Batch } from '../traceability/traceability.entities.js';
 import { RfqLineItem } from '../quotations/quotation-lines.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
@@ -35,7 +57,18 @@ export const DELIVERY_MODES = ['pickup', 'farm_delivery', 'cooperative_cold_truc
 export type TimeSlot = (typeof DELIVERY_SLOTS)[number];
 export type Mode = (typeof DELIVERY_MODES)[number];
 
+interface Schedule {
+  packBeforePlanning?: boolean;
+  agreedAddress?: string;
+  scheduledOn?: string;
+  changeNote?: string;
+  items?: DeliveryItem[];
+}
+
 interface ShipmentRow {
+  scheduledOn: string | null;
+  changeNote: string | null;
+  items: DeliveryItem[] | null;
   id: string;
   allocationId: string;
   mode: Mode;
@@ -165,6 +198,20 @@ export class ShipmentsService {
   }
 
   async list(user: AuthUser, orderId?: string) {
+    return (await this.feed(user, orderId)).items;
+  }
+  async feed(
+    user: AuthUser,
+    orderId?: string,
+    filter: {
+      historyPage?: number;
+      tripId?: string;
+      manifestCode?: string;
+      assignedTo?: string;
+      status?: string;
+      scheduledOn?: string;
+    } = {},
+  ) {
     const manager = this.database.manager;
     const query = manager
       .createQueryBuilder(Shipment, 's')
@@ -176,8 +223,13 @@ export class ShipmentsService {
       .select('s.id', 'id');
     const columns: [string, string][] = [
       ['s.allocationId', 'allocationId'],
+      ['a.contractSnapshot', 'contractSnapshot'],
+      ['a.lineSources', 'lineSources'],
       ['s.mode', 'mode'],
       ['s.timeSlot', 'timeSlot'],
+      ['CAST(s.scheduledOn AS VARCHAR)', 'scheduledOn'],
+      ['s.changeNote', 'changeNote'],
+      ['s.items', 'items'],
       ['s.shipperId', 'shipperId'],
       ['s.manifestCode', 'manifestCode'],
       ['s.plannedQty', 'plannedQty'],
@@ -199,7 +251,7 @@ export class ShipmentsService {
       ['q.id', 'requestId'],
       ['q.unit', 'unit'],
       ['q.buyerId', 'buyerId'],
-      ['q.deliveryAddress', 'deliveryAddress'],
+      ['COALESCE(s.agreedAddress, q.deliveryAddress)', 'deliveryAddress'],
       ['q.contactName', 'contactName'],
       ['q.contactPhone', 'contactPhone'],
     ];
@@ -219,8 +271,18 @@ export class ShipmentsService {
     } else if (user.role === 'shipper')
       query.andWhere('s.shipperId = :shipperId', { shipperId: user.id });
     else this.assertCoordinator(user);
-    const rows = await query.orderBy('s.createdAt', 'DESC').limit(150).getRawMany<
-      Omit<ShipmentRow, 'deliveryOtpHash'> & {
+    if (filter.tripId) query.andWhere('s.id = :tripId', { tripId: filter.tripId });
+    if (filter.manifestCode)
+      query.andWhere('s.manifestCode = :manifestCode', { manifestCode: filter.manifestCode });
+    if (filter.assignedTo)
+      query.andWhere('s.shipperId = :assignedTo', { assignedTo: filter.assignedTo });
+    if (filter.status) query.andWhere('s.status = :filterStatus', { filterStatus: filter.status });
+    if (filter.scheduledOn)
+      query.andWhere('s.scheduledOn = :scheduledOn', { scheduledOn: filter.scheduledOn });
+    // Lọc đúng phạm vi trước khi phân trang. Các chuyến mở và chuyến đã giao hôm nay không bị lịch sử đẩy ra.
+    query.orderBy('s.createdAt', 'DESC').addOrderBy('s.id', 'DESC');
+    type ListRow = Omit<ShipmentRow, 'deliveryOtpHash'> &
+      Pick<Allocation, 'contractSnapshot' | 'lineSources'> & {
         orderId: string;
         replacementDueAt: Date | null;
         farmName: string;
@@ -234,8 +296,47 @@ export class ShipmentsService {
         deliveryAddress: string | null;
         contactName: string | null;
         contactPhone: string | null;
+      };
+    let historyTotal = 0;
+    const requestedPage = filter.historyPage ?? 1;
+    const pageSize = hasRole(user.role, COORDINATOR_ROLES) ? 20 : 10;
+    let page = requestedPage;
+    const now = this.clock.now();
+    const today = vnDate(now);
+    if (!orderId) {
+      const midnight = new Date(`${today}T00:00:00+07:00`);
+      const archived =
+        "(s.status = 'cancelled' OR (s.status = 'delivered' AND s.deliveredAt < :midnight))";
+      const allPaged = Boolean(filter.historyPage && hasRole(user.role, COORDINATOR_ROLES));
+      const history = query.clone().select('s.id');
+      if (!allPaged) history.andWhere(archived, { midnight });
+      if (filter.historyPage) historyTotal = await history.getCount();
+      page = Math.min(requestedPage, Math.max(1, Math.ceil(historyTotal / pageSize)));
+      if (allPaged) {
+        query
+          .orderBy(
+            "CASE WHEN s.status = 'in_transit' THEN 0 WHEN s.status = 'planned' THEN 1 ELSE 2 END",
+          )
+          .addOrderBy('s.scheduledOn', 'ASC')
+          .addOrderBy('s.createdAt', 'DESC')
+          .addOrderBy('s.id', 'DESC')
+          .offset((page - 1) * pageSize)
+          .limit(pageSize);
+      } else {
+        history
+          .orderBy('COALESCE(s.deliveredAt, s.createdAt)', 'DESC')
+          .addOrderBy('s.id', 'DESC')
+          .offset((page - 1) * pageSize)
+          .limit(filter.historyPage ? pageSize : 150);
+        // Một truy vấn để chuyến vừa đổi trạng thái không bị trả hai lần hoặc lọt giữa hai nhóm.
+        query.andWhere(`(NOT ${archived} OR s.id IN (${history.getQuery()}))`, { midnight });
       }
-    >();
+    }
+    const rows = await query.getRawMany<ListRow>();
+    const balances = await orderBalances(
+      manager,
+      rows.filter((r) => r.status === 'planned').map((r) => r.orderId),
+    );
     const photos = await this.media.forOwners(
       POD_OWNER,
       rows.map((row) => row.id),
@@ -243,7 +344,7 @@ export class ShipmentsService {
     // Yêu cầu nhiều dòng khác đơn vị thì số lượng gộp không có đơn vị chung.
     const lines = rows.length
       ? await manager.find(RfqLineItem, {
-          select: { requestId: true, unit: true },
+          select: { id: true, title: true, requestId: true, unit: true },
           where: { requestId: In([...new Set(rows.map((row) => row.requestId))]) },
         })
       : [];
@@ -252,18 +353,67 @@ export class ShipmentsService {
         .filter((line) => lines.some((o) => o.requestId === line.requestId && o.unit !== line.unit))
         .map((line) => line.requestId),
     );
-    return rows.map(({ buyerId, requestId, unit, ...row }) => ({
-      ...this.view(row, user.role === 'member' && buyerId === user.id, photos.get(row.id) ?? []),
-      unit: mixed.has(requestId) ? null : unit,
-      farmAddress: row.farmAddress ?? null,
-      farmLat: row.farmLat == null ? null : Number(row.farmLat),
-      farmLng: row.farmLng == null ? null : Number(row.farmLng),
-      ...(user.role === 'shipper' &&
-      row.shipperId === user.id &&
-      ['planned', 'in_transit'].includes(row.status)
-        ? { contactName: row.contactName, contactPhone: row.contactPhone }
-        : {}),
-    }));
+    const lookup = new Map<string, { title: string; unit: string }>(
+      lines.map((l) => [l.id, { title: l.title, unit: l.unit }]),
+    );
+    const batchIds = rows.flatMap(
+      (r) => r.items?.filter((i) => !lookup.has(i.refId)).map((i) => i.refId) ?? [],
+    );
+    if (batchIds.length) {
+      const batches = await manager.find(Batch, {
+        select: { id: true, code: true, name: true, expectedUnit: true },
+        where: { id: In(batchIds) },
+      });
+      for (const b of batches)
+        lookup.set(b.id, { title: `${b.name} · ${b.code}`, unit: b.expectedUnit ?? '' });
+    }
+    const lots = await listDeliveryLots(
+      manager,
+      rows
+        .filter((row) => ['planned', 'in_transit'].includes(row.status))
+        .map((row) => row.allocationId),
+    );
+    const items = rows.map(
+      ({
+        buyerId,
+        requestId,
+        unit,
+        contactName,
+        contactPhone,
+        contractSnapshot,
+        lineSources,
+        ...row
+      }) => {
+        const linked = lots.get(row.allocationId) ?? [];
+        const hold = !['planned', 'in_transit'].includes(row.status)
+          ? null
+          : row.replacementDisputeId
+            ? replacementHold(linked, row.replacementDueAt, now)
+            : deliveryHold({ contractSnapshot, lineSources }, linked, row.items, today);
+        const blockedReason = hold?.message ?? null;
+        return {
+          ...this.view(
+            row,
+            !blockedReason && user.role === 'member' && buyerId === user.id,
+            photos.get(row.id) ?? [],
+          ),
+          blockedReason,
+          items: row.items?.map((item) => ({ ...item, ...lookup.get(item.refId) })) ?? null,
+          unit: mixed.has(requestId) ? null : unit,
+          deliveryAddress: row.mode === 'pickup' ? row.farmAddress : row.deliveryAddress,
+          awaitingBalance: row.status === 'planned' && (balances.get(row.orderId) ?? 0n) > 0n,
+          farmAddress: row.farmAddress ?? null,
+          farmLat: row.farmLat == null ? null : Number(row.farmLat),
+          farmLng: row.farmLng == null ? null : Number(row.farmLng),
+          ...(user.role === 'shipper' &&
+          row.shipperId === user.id &&
+          ['planned', 'in_transit'].includes(row.status)
+            ? { contactName, contactPhone }
+            : {}),
+        };
+      },
+    );
+    return { items, historyTotal, page, pageSize, today };
   }
 
   async pack(user: AuthUser, allocationId: string) {
@@ -273,17 +423,50 @@ export class ShipmentsService {
     );
     return this.payments.withOrder(allocation.orderId, async (manager, order, request) => {
       const current = await this.findAllocation(manager, allocationId);
-      await this.assertFarm(manager, user, current);
-      if (
-        !['in_production', 'disputed'].includes(order.status ?? '') ||
-        current.status !== 'in_production'
-      )
-        throw conflict('Chỉ đóng gói phần hàng đang sản xuất sau khi đặt cọc.');
-      await checkPackingLots(manager, current);
-      await this.allocationStatus(manager, current, 'packed', user.id);
-      await this.locker.resyncOrder(manager, request);
+      await this.packPart(manager, order, request, current, user);
       return { status: current.status };
     });
+  }
+
+  /** Dùng cùng khóa và giao dịch khi vườn đóng gói rồi lập ngay một chuyến. */
+  private async packPart(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    current: Allocation,
+    user: AuthUser,
+  ) {
+    await this.assertFarm(manager, user, current);
+    if (
+      !['in_production', 'disputed'].includes(order.status ?? '') ||
+      current.status !== 'in_production'
+    )
+      throw conflict('Chỉ đóng gói phần hàng đang sản xuất sau khi đặt cọc.');
+    await checkPackingLots(manager, current);
+    await this.allocationStatus(manager, current, 'packed', user.id);
+    if ((await this.payments.outstanding(manager, order)) > 0n) {
+      const balanceQuery = manager
+        .createQueryBuilder(Order, 'o')
+        .where('o.id = :id', { id: order.id });
+      const waiting = await balanceQuery
+        .andWhere(orderReceiptWaiting(balanceQuery, 'o'))
+        .getExists();
+      const reminded = await manager
+        .createQueryBuilder(Allocation, 'other')
+        .where('other.orderId = :id AND other.id <> :current', {
+          id: order.id,
+          current: current.id,
+        })
+        .andWhere("other.status IN ('packed','in_transit','delivered','confirmed')")
+        .getExists();
+      if (!waiting && !reminded)
+        await this.notifications.notify(manager, [request.buyerId], {
+          type: 'order.balance_due',
+          title: `Đơn ${request.code} đã có phần đóng gói. Hãy trả phần còn lại để vườn giao.`,
+          link: `/don-hang/${order.id}`,
+        });
+    }
+    await this.locker.resyncOrder(manager, request);
   }
 
   async allocationStatus(
@@ -316,9 +499,14 @@ export class ShipmentsService {
     shipperId?: string,
     manifestCode?: string,
     replacementDisputeId?: string,
+    schedule: Schedule = {},
   ) {
     const { identifiers } = await manager.insert(Shipment, {
       allocationId: allocation.id,
+      scheduledOn: schedule.scheduledOn ?? null,
+      items: schedule.items ?? null,
+      changeNote: schedule.changeNote ?? null,
+      agreedAddress: mode === 'pickup' ? null : (schedule.agreedAddress ?? null),
       mode,
       timeSlot: slot,
       plannedQty: quantity,
@@ -346,19 +534,58 @@ export class ShipmentsService {
     actorId: string,
     shipperId?: string,
     manifestCode?: string,
+    schedule: Schedule = {},
   ) {
     if (!['packed', 'in_transit'].includes(allocation.status))
       throw conflict('Hãy đóng gói trước khi lập chuyến giao.');
-    const planned = await manager
-      .createQueryBuilder(Shipment, 's')
-      .select('COALESCE(SUM(s.plannedQty), 0)', 'total')
-      .where('s.allocationId = :allocationId', { allocationId: allocation.id })
-      .andWhere("s.status <> 'cancelled'")
-      .andWhere('s.replacementDisputeId IS NULL')
-      .getRawOne<{ total: string }>();
-    if (Number(planned!.total) + quantity > allocation.quantity)
+    const { links, locked } = await checkPackingLots(manager, allocation);
+    const trips = await manager.findBy(Shipment, {
+      allocationId: allocation.id,
+      status: In(['planned', 'in_transit', 'delivered']),
+    });
+    const active = trips.filter((t) => !t.replacementDisputeId);
+    if (active.reduce((total, t) => total + t.plannedQty, 0) + quantity > allocation.quantity)
       throw conflict('Tổng số lượng lên chuyến vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');
-    return this.insert(manager, allocation, mode, slot, quantity, actorId, shipperId, manifestCode);
+    const sources = deliverySources(allocation, links);
+    const items =
+      sources.length || schedule.items?.length
+        ? selectItems(remainingItems(sources, active), quantity, schedule.items)
+        : undefined;
+    const today = vnDate(this.clock.now());
+    if (schedule.scheduledOn && schedule.scheduledOn < today)
+      throw conflict('Ngày hẹn giao đã qua.', 'INVALID_SHIPMENT_DATE');
+    const scheduledOn =
+      schedule.scheduledOn ?? (allocation.committedOn < today ? today : allocation.committedOn);
+    assertHarvest(allocation, locked, items, scheduledOn);
+    return this.insert(
+      manager,
+      allocation,
+      mode,
+      slot,
+      quantity,
+      actorId,
+      shipperId,
+      manifestCode,
+      undefined,
+      { ...schedule, scheduledOn, items },
+    );
+  }
+
+  private checkSchedule(request: QuotationRequest, mode: Mode, slot: TimeSlot, schedule: Schedule) {
+    const changed =
+      (request.receiveMethod === 'delivery' ? mode === 'pickup' : request.receiveMethod !== mode) ||
+      (request.deliveryTimeSlot && request.deliveryTimeSlot !== slot);
+    const addressChanged =
+      mode !== 'pickup' &&
+      schedule.agreedAddress &&
+      schedule.agreedAddress !== request.deliveryAddress;
+    if ((changed || addressChanged) && !schedule.changeNote?.trim())
+      throw conflict(
+        'Cách nhận hoặc khung giờ khác yêu cầu. Ghi lại thỏa thuận với khách trước khi lập chuyến.',
+        'DELIVERY_CHANGE_REQUIRED',
+      );
+    if (mode !== 'pickup' && !schedule.agreedAddress && !request.deliveryAddress)
+      throw conflict('Nhập địa chỉ giao đã thống nhất với khách.', 'DELIVERY_ADDRESS_REQUIRED');
   }
 
   async plan(
@@ -368,12 +595,13 @@ export class ShipmentsService {
     slot: TimeSlot,
     quantity: number,
     shipperId?: string,
+    schedule: Schedule = {},
   ) {
     const allocation = await this.findAllocation(
       writeManager() ?? this.database.manager,
       allocationId,
     );
-    return this.payments.withOrder(allocation.orderId, async (manager, order) => {
+    return this.payments.withOrder(allocation.orderId, async (manager, order, request) => {
       const current = await this.findAllocation(manager, allocationId);
       if (!['in_production', 'disputed'].includes(order.status ?? ''))
         throw conflict('Đơn hàng chưa sẵn sàng giao.');
@@ -389,7 +617,38 @@ export class ShipmentsService {
         await this.assertFarm(manager, user, current);
         if (shipperId) throw conflict('Nhà vườn trực tiếp bàn giao chuyến này.');
       }
-      const row = await this.planDrop(manager, current, mode, slot, quantity, user.id, shipperId);
+      this.checkSchedule(request, mode, slot, schedule);
+      if (schedule.packBeforePlanning) {
+        if (shipperId || quantity !== current.quantity)
+          throw conflict(
+            'Chỉ đóng gói kèm lập chuyến khi vườn bàn giao toàn bộ phần hàng một lần.',
+            'SINGLE_DROP_REQUIRED',
+          );
+        await this.packPart(manager, order, request, current, user);
+      }
+      const row = await this.planDrop(
+        manager,
+        current,
+        mode,
+        slot,
+        quantity,
+        user.id,
+        shipperId,
+        undefined,
+        schedule,
+      );
+      if (shipperId)
+        await this.notifications.notify(manager, [shipperId], {
+          type: 'shipment.assigned',
+          title: `Có chuyến giao đơn ${request.code} · ${slot}`,
+          link: `/giao-hang?chuyen=${row.id}`,
+        });
+      await this.notifications.notify(manager, [request.buyerId], {
+        type: 'shipment.planned',
+        title: `Lịch giao đơn ${request.code} · ${row.scheduledOn} · ${slot}`,
+        body: schedule.changeNote,
+        link: `/don-hang/${order.id}#phan-${current.id}`,
+      });
       return { id: row.id, status: row.status };
     });
   }
@@ -400,9 +659,11 @@ export class ShipmentsService {
     allocationIds: string[],
     slot: TimeSlot,
     shipperId: string,
+    schedule: Schedule = {},
   ) {
     this.assertCoordinator(user);
-    return this.payments.withOrder(orderId, async (manager, order) => {
+    return this.payments.withOrder(orderId, async (manager, order, request) => {
+      this.checkSchedule(request, 'cooperative_cold_truck', slot, schedule);
       if (!['in_production', 'disputed'].includes(order.status ?? ''))
         throw conflict('Đơn hàng chưa sẵn sàng giao.');
       if (!(await manager.existsBy(Account, { id: shipperId, role: 'shipper', status: 'active' })))
@@ -431,13 +692,20 @@ export class ShipmentsService {
           user.id,
           shipperId,
           manifest.code,
+          schedule,
         );
         shipmentIds.push(row.id);
       }
+      await this.notifications.notify(manager, [request.buyerId], {
+        type: 'shipment.planned',
+        title: `Xe lạnh giao đơn ${request.code} · ${slot}`,
+        body: schedule.changeNote,
+        link: `/don-hang/${order.id}#lich-giao`,
+      });
       await this.notifications.notify(manager, [shipperId], {
         type: 'manifest.assigned',
-        title: 'Bạn có bảng kê xe lạnh mới',
-        link: '/giao-hang',
+        title: `Bảng kê xe lạnh ${manifest.code.slice(0, 8)} · ${slot} · ${shipmentIds.length} điểm`,
+        link: `/giao-hang?bang-ke=${manifest.code}`,
       });
       return { manifestCode: manifest.code, shipmentIds };
     });
@@ -449,6 +717,25 @@ export class ShipmentsService {
       select: { id: true, fullName: true },
       order: { fullName: 'ASC' },
     });
+  }
+
+  private async checkTrip(manager: EntityManager, part: Allocation, trip: Shipment) {
+    if (!trip.replacementDisputeId) {
+      const checked = await checkPackingLots(manager, part, {
+        recordSale: trip.status === 'in_transit',
+      });
+      assertHarvest(part, checked.locked, trip.items, vnDate(this.clock.now()));
+      return checked;
+    }
+    const links = await manager.findBy(AllocationBatch, { allocationId: part.id });
+    const lots = await lockBatchesOrdered(
+      manager,
+      links.map((l) => l.batchId),
+    );
+    const dispute = await manager.findOneByOrFail(Dispute, { id: trip.replacementDisputeId });
+    const hold = replacementHold([...lots.values()], dispute.replacementDueAt, this.clock.now());
+    if (hold) throw conflict(hold.message, hold.code);
+    return null;
   }
 
   async dispatch(user: AuthUser, id: string) {
@@ -469,6 +756,7 @@ export class ShipmentsService {
         throw conflict('Phần hàng chưa sẵn sàng giao.');
       if ((await this.payments.outstanding(manager, order)) !== 0n)
         throw conflict('Khách mua cần thanh toán đủ trước khi giao.', 'BALANCE_REQUIRED');
+      await this.checkTrip(manager, part, current);
       const otp = randomInt(10_000).toString().padStart(4, '0');
       await manager.update(
         Shipment,
@@ -490,8 +778,11 @@ export class ShipmentsService {
       });
       await this.notifications.notify(manager, [request.buyerId], {
         type: 'shipment.in_transit',
-        title: 'Chuyến giao đã khởi hành, mã nhận hàng đã có',
-        link: `/don-hang/${order.id}`,
+        title:
+          current.mode === 'pickup'
+            ? 'Hoa đã sẵn sàng tại vườn, mã nhận hàng đã có'
+            : 'Chuyến giao đã khởi hành, mã nhận hàng đã có',
+        link: `/don-hang/${order.id}#chuyen-${current.id}`,
       });
       return { status: 'in_transit' };
     });
@@ -511,6 +802,7 @@ export class ShipmentsService {
       const part = await this.findAllocation(tx, current.allocationId);
       await this.assertExecutor(tx, user, current, part);
       if (current.status !== 'in_transit') throw conflict('Chuyến không ở trạng thái đang giao.');
+      const checked = await this.checkTrip(tx, part, current);
       const count = await tx.countBy(MediaFile, {
         ownerType: POD_OWNER,
         ownerId: id,
@@ -551,13 +843,27 @@ export class ShipmentsService {
       if (delivered > part.quantity)
         throw conflict('Số lượng giao vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');
       part.deliveredQty = delivered;
+      if (checked) {
+        const sources = deliverySources(part, checked.links);
+        if (sources.length) {
+          const trips = (
+            await tx.findBy(Shipment, { allocationId: part.id, status: 'delivered' })
+          ).filter((t) => !t.replacementDisputeId);
+          part.deliveredItems = deliveredItems(sources, trips);
+          if (itemTotal(part.deliveredItems) !== delivered)
+            throw conflict(
+              'Số đã giao theo dòng không khớp với các chuyến.',
+              'DELIVERY_ITEMS_REQUIRED',
+            );
+        }
+      }
       // Chuyến giao bù không cộng số lượng: giao xong là phần hàng chờ kiểm nhận lại, kể cả phần đã chốt thiếu.
       if (!current.replacementDisputeId && delivered < part.quantity) {
         await tx.save(Allocation, part);
         return { status: 'delivered', allocationStatus: part.status };
       }
-      if (!current.replacementDisputeId) {
-        await recordBatchDelivery(tx, part.id, delivered, request.referenceProductId, part);
+      if (checked) {
+        await recordBatchDelivery(tx, part, delivered, request.referenceProductId, checked);
       }
       await this.openInspection(tx, order, request, part, user.id);
       return { status: 'delivered', allocationStatus: part.status };
@@ -579,8 +885,8 @@ export class ShipmentsService {
     await this.refreshOrder(manager, order, request, actorId);
     await this.notifications.notify(manager, [request.buyerId], {
       type: 'allocation.inspection',
-      title: 'Đã giao phần hàng, bạn có 48 giờ để kiểm nhận',
-      link: `/don-hang/${order.id}`,
+      title: `Đã giao phần hàng của đơn ${request.code}, bạn có 48 giờ để kiểm nhận`,
+      link: `/don-hang/${order.id}#phan-${part.id}`,
     });
   }
 
@@ -600,25 +906,30 @@ export class ShipmentsService {
     order: Order,
     request: QuotationRequest,
     part: Allocation,
+    tripId: string,
     type: string,
     title: string,
     body: string,
     extra: string[] = [],
   ) {
     const notice = { type, title, body };
+    const anchor = '#chuyen-' + tripId;
     await this.notifications.notify(manager, [request.buyerId], {
       ...notice,
-      link: `/don-hang/${order.id}`,
+      link: `/don-hang/${order.id}${anchor}`,
     });
     await this.notifications.notify(
       manager,
       await this.locker.accountIdsOf(manager, [part.artisanId]),
-      { ...notice, link: `/quan-ly/phan-viec/${order.id}` },
+      { ...notice, link: `/quan-ly/phan-viec/${order.id}${anchor}` },
     );
-    await this.notifications.notify(manager, extra, { ...notice, link: '/giao-hang' });
+    await this.notifications.notify(manager, extra, {
+      ...notice,
+      link: `/giao-hang?chuyen=${tripId}`,
+    });
     await this.notifications.notifyAdmins(
       manager,
-      { ...notice, link: `/quan-tri/don-hang/${order.id}` },
+      { ...notice, link: `/quan-tri/don-hang/${order.id}${anchor}` },
       COORDINATOR_ROLES,
     );
   }
@@ -683,6 +994,7 @@ export class ShipmentsService {
         order,
         request,
         part,
+        row.id,
         'shipment.failed',
         `Chuyến giao đơn ${request.code} không thành công`,
         reason,
@@ -715,12 +1027,75 @@ export class ShipmentsService {
         order,
         request,
         part,
+        row.id,
         'shipment.cancelled',
         `Một chuyến giao của đơn ${request.code} đã bị hủy`,
         reason,
         row.shipperId ? [row.shipperId] : [],
       );
       return { status: 'cancelled' };
+    });
+  }
+
+  /** Bổ sung đúng một lần cho chuyến cũ chỉ có tổng. Không thay số giao, chứng từ, giữ chỗ hoặc tiền. */
+  async reconcileItems(user: AuthUser, id: string, items: DeliveryItem[], reason: string) {
+    this.assertCoordinator(user);
+    return this.withShipment(id, async (manager, order, request, row, part) => {
+      if (
+        !['packed', 'in_transit'].includes(part.status) ||
+        row.status === 'cancelled' ||
+        row.replacementDisputeId ||
+        row.items != null ||
+        (row.status === 'delivered' && part.deliveredItems != null)
+      )
+        throw conflict(
+          'Chỉ đối chiếu chuyến cũ chưa có chi tiết trên phần hàng còn giao.',
+          'SHIPMENT_ITEMS_LOCKED',
+        );
+      const { links } = await checkPackingLots(manager, part);
+      const sources = deliverySources(part, links);
+      if (sources.length < 2 || row.plannedQty >= part.quantity)
+        throw conflict('Chuyến này không cần đối chiếu nguồn hàng.', 'SHIPMENT_ITEMS_LOCKED');
+      const trips = (await manager.findBy(Shipment, { allocationId: part.id })).filter(
+        (trip) => trip.status !== 'cancelled' && !trip.replacementDisputeId,
+      );
+      const known = trips.filter((trip) => trip.items != null);
+      const selected = selectItems(remainingItems(sources, known), row.plannedQty, items);
+      if (trips.reduce((sum, t) => sum + t.plannedQty, 0) > part.quantity)
+        throw conflict('Tổng số lượng lên chuyến vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');
+      await manager.update(Shipment, { id }, { items: selected });
+      if (row.status === 'delivered') {
+        const done = trips.filter((trip) => trip.status === 'delivered');
+        if (done.every((trip) => trip.id === id || trip.items != null)) {
+          const actual = deliveredItems(
+            sources,
+            done.map((trip) => (trip.id === id ? { ...trip, items: selected } : trip)),
+          );
+          if (itemTotal(actual) !== part.deliveredQty)
+            throw conflict('Tổng theo chứng từ không khớp số đã giao.', 'DELIVERY_ITEMS_REQUIRED');
+          await manager.update(Allocation, { id: part.id }, { deliveredItems: actual });
+        }
+      }
+      await this.history.record(manager, {
+        entityType: 'shipment',
+        entityId: id,
+        actorId: user.id,
+        from: row.status,
+        to: row.status,
+        reason,
+        metadata: { action: 'reconcile_items', items: selected },
+      });
+      await this.notifyShipmentChange(
+        manager,
+        order,
+        request,
+        part,
+        row.id,
+        'shipment.reconciled',
+        `Đã đối chiếu chuyến giao của đơn ${request.code}`,
+        'Điều phối đã bổ sung số lượng theo từng mặt hàng hoặc lô. Vui lòng kiểm tra chi tiết chuyến giao.',
+      );
+      return { id, items: selected };
     });
   }
 
@@ -746,8 +1121,13 @@ export class ShipmentsService {
           'Còn chuyến chờ giao hoặc đang giao. Hãy hủy chuyến hoặc ghi nhận giao không thành công trước.',
           'SHIPMENT_STILL_OPEN',
         );
+      if (deliveryRefund(allocationSubtotal(part), part) === null)
+        throw conflict(
+          'Cần đối chiếu từng dòng đã giao trước khi chốt thiếu.',
+          'DELIVERY_ITEMS_REQUIRED',
+        );
       // Ghi số thực giao vào lô và nhả chỗ giữ của phần chưa giao.
-      await recordBatchDelivery(manager, part.id, delivered, request.referenceProductId, part);
+      await recordBatchDelivery(manager, part, delivered, request.referenceProductId);
       part.shortfallReason = reason;
       await this.history.record(manager, {
         entityType: 'allocation_short',
@@ -773,17 +1153,23 @@ export class ShipmentsService {
   }
 
   async replacement(manager: EntityManager, part: Allocation, disputeId: string, actorId: string) {
+    const previous = await manager.findOne(Shipment, {
+      where: { allocationId: part.id, status: 'delivered' },
+      order: { deliveredAt: 'DESC', id: 'DESC' },
+    });
+    const slot = DELIVERY_SLOTS.find((value) => value === previous?.timeSlot);
     return this.insert(
       manager,
       part,
-      'farm_delivery',
-      '08:00-11:00',
+      previous?.mode === 'pickup' ? 'pickup' : 'farm_delivery',
+      slot ?? '08:00-11:00',
       // Phần đã chốt giao thiếu chỉ giao bù đúng số đã giao; số còn lại đã được hoàn tiền.
       part.deliveredQty || part.quantity,
       actorId,
       undefined,
       undefined,
       disputeId,
+      { agreedAddress: previous?.agreedAddress ?? undefined },
     );
   }
 

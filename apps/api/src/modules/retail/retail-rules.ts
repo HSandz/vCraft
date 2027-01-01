@@ -1,3 +1,14 @@
+import { readyForDelivery } from '../traceability/batch-rules.js';
+import { addDays, vnDate, vnMinutes } from '../../common/dates.js';
+
+/** Đích danh một lô cần có ngày thu hoặc thực thu. Hỏi giá sỉ cho mùa tới vẫn mở. */
+export function readyForRetail(batch: Parameters<typeof readyForDelivery>[0], deliveryOn: string) {
+  return (
+    (batch.harvestedQty !== null || Boolean(batch.expectedHarvestOn)) &&
+    readyForDelivery(batch, deliveryOn)
+  );
+}
+
 export function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of items) {
@@ -30,6 +41,29 @@ export function promisedDeliveryEnd(createdAt: Date, timeSlot: string): Date {
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days, hour, minute) -
       VN_OFFSET,
   );
+}
+
+/** Ngày giao dùng chung cho giỏ và xác nhận, dựa vào đồng hồ máy chủ. */
+export function retailPromise(now: Date) {
+  const deliveryOn = vnDate(promisedDeliveryEnd(now, '08:00-11:00'));
+  const afterCutoff = vnMinutes(now) >= ORDER_CUTOFF_HOUR * 60;
+  const label = deliveryOn.split('-').reverse().join('/');
+  return {
+    deliveryOn,
+    afterCutoff,
+    cutoffHint: afterCutoff
+      ? `Đã qua giờ chốt 16:00. Dự kiến giao ${label}.`
+      : `Chốt trước 16:00 giờ Việt Nam để nhận hoa ngày ${label}.`,
+  };
+}
+
+/** Ngưỡng tạo đơn (loại trừ), đảo ngược cùng quy tắc giờ chốt để lọc trước khi phân trang. */
+export function overdueCreatedBefore(now: Date, slot: string): Date {
+  const limit = new Date(now.getTime() - OVERDUE_GRACE_MS);
+  const day = vnDate(limit);
+  const end = new Date(`${day}T${slot.split('-')[1]}:00+07:00`);
+  const cutoffDay = addDays(day, limit > end ? -1 : -2);
+  return new Date(`${cutoffDay}T${ORDER_CUTOFF_HOUR}:00:00+07:00`);
 }
 
 /** Đơn chưa giao xong và đã trễ mốc hẹn hơn 24 giờ. */

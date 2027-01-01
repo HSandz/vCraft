@@ -1,6 +1,7 @@
 import { RetailCancellation1796200000000 } from './migrations/1796200000000-retail-cancellation.js';
 import { WholesaleRecovery1796200100000 } from './migrations/1796200100000-wholesale-recovery.js';
 import { TourProtection1796200200000 } from './migrations/1796200200000-tour-protection.js';
+import { DeliveryDetails1796400000000 } from './migrations/1796400000000-delivery-details.js';
 import { RefundPayouts1796200300000 } from './migrations/1796200300000-refund-payouts.js';
 import { CleanDemoCopy1796200400000 } from './migrations/1796200400000-clean-demo-copy.js';
 import { AddressProvinceAndCoords1796300000000 } from './migrations/1796300000000-address-province-and-coords.js';
@@ -78,6 +79,7 @@ export function databaseOptions(url: string): DataSourceOptions {
       RefundPayouts1796200300000,
       CleanDemoCopy1796200400000,
       AddressProvinceAndCoords1796300000000,
+      DeliveryDetails1796400000000,
     ],
     synchronize: false,
     migrationsRun: false,

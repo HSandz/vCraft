@@ -13,7 +13,12 @@ import styles from '../workspace/workspace.module.css';
 import { batchStatuses, type BatchSummary } from './manage-api';
 
 const root = '/api/admin/batches';
-type AdminBatch = BatchSummary & { artisanName: string; revokeReason: string | null };
+type AdminBatch = BatchSummary & {
+  artisanName: string;
+  revokeReason: string | null;
+  affectedRetail: number;
+  affectedWholesale: number;
+};
 
 export function AdminBatchesPage() {
   return (
@@ -119,6 +124,12 @@ function AdminBatches() {
                   cell: (item) => (
                     <>
                       <StatusPill status={item.status} label={batchStatuses[item.status]} />
+                      {item.affectedRetail + item.affectedWholesale > 0 && (
+                        <span className={styles.tableMeta}>
+                          Đang thực hiện · {item.affectedRetail} đơn lẻ, {item.affectedWholesale}{' '}
+                          đơn sỉ
+                        </span>
+                      )}
                       {item.revokeReason && (
                         <span className={styles.tableMeta}>Lý do thu hồi: {item.revokeReason}</span>
                       )}
@@ -136,7 +147,7 @@ function AdminBatches() {
                       label="Thu hồi lô"
                       danger
                       reason="required"
-                      confirm="Lô chuyển sang trạng thái Đã thu hồi kèm lý do bạn nhập. Có thể đảo lại bằng Khôi phục lô."
+                      confirm={`Thu hồi lô ${item.code} sẽ ẩn trang QR và tạm dừng giao cho ${item.affectedRetail} đơn lẻ, ${item.affectedWholesale} đơn sỉ liên quan. Các bên nhận được thông báo. Ban quản lý có thể khôi phục lô.`}
                     />
                   )}
                   {item.status === 'revoked' && (

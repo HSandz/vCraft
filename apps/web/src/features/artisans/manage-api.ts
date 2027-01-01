@@ -65,6 +65,7 @@ export interface OwnerProfile {
   slug: string;
   status: 'active' | 'pending' | 'rejected' | 'suspended';
   statusReason: string | null;
+  updatedAt?: string;
   version: number;
   submittedAt?: string;
   registration: Registration;

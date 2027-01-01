@@ -12,6 +12,7 @@ import { lotNameParts } from '../traceability/lot-name';
 import { isLotOngoing, lotPhase } from '../traceability/lot-phase';
 import type { Home, HomeExperienceSummary, Product } from './api';
 import { ProductPhotoLink } from './product-photo-link';
+import { HomeReviewCarousel } from './review-carousel';
 import { categoriesInSeason } from './season';
 import styles from './home.module.css';
 
@@ -374,48 +375,30 @@ export function HomeExperiences({ experiences }: { experiences: HomeExperienceSu
 }
 
 export function HomeTrade({ home, canQuote }: { home: Home; canQuote: boolean }) {
-  const reviews = (home.reviews ?? []).slice(0, 3);
+  const reviews = (home.reviews ?? []).slice(0, 12);
   return (
     <section className={styles.tradeBand}>
-      <div className={`${styles.wrap} ${reviews.length ? styles.trade : ''}`.trim()}>
-        {reviews.length > 0 && (
-          <div>
-            <h2>Khách kể lại</h2>
-            <ul className={styles.reviews}>
-              {reviews.map((r) => (
-                <li key={r.id}>
-                  <blockquote>{r.comment}</blockquote>
-                  <p>
-                    <span className={styles.rating}>
-                      <Icon name="star" />
-                      <span className={styles.srOnly}>Chấm </span>
-                      {r.overallRating}/5
-                    </span>
-                    {r.buyerName}, về{' '}
-                    <Link to={`/nha-vuon/${r.artisan.slug}`}>{r.artisan.name}</Link>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <aside className={styles.wholesale} data-theme="dark" aria-labelledby="mua-si">
-          <BrandImage name="village-kraft" alt="" sizes="(max-width: 1040px) 100vw, 42vw" />
-          <div>
-            <h2 id="mua-si">Mua sỉ cho cửa hàng, sự kiện</h2>
-            <p>
-              Gửi một yêu cầu, nhiều nhà vườn cùng chào giá. Đơn lớn có thể chia cho vài vườn cùng
-              làm.
-            </p>
-            <HomePriceSnapshot />
-            <div className={styles.buttons}>
-              {canQuote && <ActionLink to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá</ActionLink>}
-              <ActionLink to="/gia-hoa" tone={canQuote ? 'secondary' : 'primary'}>
-                Xem bảng giá sỉ
-              </ActionLink>
+      <div className={styles.tradeStack}>
+        {reviews.length > 0 && <HomeReviewCarousel reviews={reviews} />}
+        <div className={styles.wrap}>
+          <aside className={styles.wholesale} data-theme="dark" aria-labelledby="mua-si">
+            <BrandImage name="village-kraft" alt="" sizes="(max-width: 960px) 100vw, 42vw" />
+            <div className={styles.wholesaleBody}>
+              <h2 id="mua-si">Mua sỉ cho cửa hàng, sự kiện</h2>
+              <p>
+                Gửi một yêu cầu, nhiều nhà vườn cùng chào giá. Đơn lớn có thể chia cho vài vườn cùng
+                làm.
+              </p>
+              <HomePriceSnapshot />
+              <div className={styles.buttons}>
+                {canQuote && <ActionLink to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá</ActionLink>}
+                <ActionLink to="/gia-hoa" tone={canQuote ? 'secondary' : 'primary'}>
+                  Xem bảng giá sỉ
+                </ActionLink>
+              </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        </div>
       </div>
     </section>
   );
@@ -459,7 +442,11 @@ export function HomeVisit({ home }: { home: Home }) {
         <p className={styles.newsLine}>
           {news ? (
             <Link to={`/tin-tuc/${news.slug}`}>
-              Tin làng: {news.title} <Icon name="arrowRight" />
+              Tin làng{' '}
+              {news.publishedAt && (
+                <time dateTime={news.publishedAt}>{date(vnDay(news.publishedAt))}</time>
+              )}{' '}
+              · {news.title} <Icon name="arrowRight" />
             </Link>
           ) : (
             <Link to="/tin-tuc">

@@ -1,4 +1,6 @@
-import { groupBy } from './retail-rules.js';
+import { vnDate } from '../../common/dates.js';
+import { acceptsNewOrders } from '../traceability/batch-rules.js';
+import { groupBy, retailPromise, readyForRetail } from './retail-rules.js';
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -41,6 +43,7 @@ export interface CartRow {
   productId: string;
   quantity: number;
   unit: string;
+  bundleSize: number | null;
   productName: string;
   productSlug: string;
   label: string;
@@ -50,6 +53,11 @@ export interface CartRow {
   stockQty: number;
   currentPrice: string | null;
   batchAvailable: number | null;
+  batchCode: string | null;
+  batchStatus: string | null;
+  saleEndsOn: string | null;
+  expectedHarvestOn: string | null;
+  harvestedQty: number | null;
   available: boolean;
   isSampleBox: boolean;
   codEnabled: boolean;
@@ -57,10 +65,11 @@ export interface CartRow {
   farmUnavailableReason: string | null;
 }
 
-export function cartRevision(rows: CartRow[]) {
+export function cartRevision(rows: CartRow[], deliveryOn: string) {
   return hashToken(
     JSON.stringify([
       shippingFeeVnd.toString(),
+      deliveryOn,
       rows.map((r) => [
         r.artisanId,
         r.productId,
@@ -68,6 +77,7 @@ export function cartRevision(rows: CartRow[]) {
         r.batchId,
         r.quantity,
         r.unit,
+        r.bundleSize,
         r.productName,
         r.label,
         r.currentPrice,
@@ -76,6 +86,25 @@ export function cartRevision(rows: CartRow[]) {
     ]),
   );
 }
+/** Tính sức chứa còn lại cho mỗi dòng sau khi trừ các dòng khác dùng chung phiên bản hoặc lô. */
+export function cartCapacity<
+  T extends Pick<CartRow, 'variantId' | 'batchId' | 'quantity' | 'stockQty' | 'batchAvailable'>,
+>(rows: T[]) {
+  const variants = new Map<string, number>();
+  const batches = new Map<string, number>();
+  for (const row of rows) {
+    variants.set(row.variantId, (variants.get(row.variantId) ?? 0) + row.quantity);
+    if (row.batchId) batches.set(row.batchId, (batches.get(row.batchId) ?? 0) + row.quantity);
+  }
+  return rows.map((row) => {
+    const variantLeft = row.stockQty - variants.get(row.variantId)! + row.quantity;
+    const batchLeft = row.batchId
+      ? (row.batchAvailable ?? 0) - batches.get(row.batchId)! + row.quantity
+      : Infinity;
+    return { ...row, maxQuantity: Math.max(0, Math.min(variantLeft, batchLeft, 1_000_000)) };
+  });
+}
+
 @Injectable()
 export class CartService {
   constructor(
@@ -259,13 +288,28 @@ export class CartService {
           })
           .orUpdate(['quantity', 'batchId'], ['cartId', 'variantId', 'batchId'])
           .execute();
+        // Kiểm tra ngay trong giao dịch giỏ. Giỏ chưa giữ hàng, khi chốt sẽ đọc lại dưới khóa kho.
+        const row = (await this.rows(manager, id)).find(
+          (r) => r.variantId === item.variantId && r.batchId === (item.batchId ?? null),
+        );
+        if (!row) throw conflict('Mặt hàng đã thay đổi. Vui lòng chọn lại.', 'CART_CHANGED');
+        if (!row.available || quantity > row.maxQuantity) {
+          throw conflict(
+            row.availabilityReason ??
+              `Bạn chọn ${quantity} ${row.batchId ? 'cho lô ' + row.batchCode : ''}, tối đa còn ${row.maxQuantity} sau khi trừ các dòng khác trong giỏ.`,
+            row.unavailableCode ?? 'INSUFFICIENT_STOCK',
+            { availableQty: row.maxQuantity, variantId: row.variantId, batchId: row.batchId },
+          );
+        }
       }
       await manager.update(Cart, { id }, { updatedAt: this.clock.now() });
     });
     return { token, cart: await this.list(cartIdentity) };
   }
 
-  async rows(manager: EntityManager, cartId: string) {
+  async rows(manager: EntityManager, cartId: string, now = this.clock.now()) {
+    const { deliveryOn } = retailPromise(now);
+    const today = vnDate(now);
     const rows = await manager
       .createQueryBuilder(CartItem, 'i')
       .innerJoin(ProductVariant, 'v', 'v.id = i.variantId')
@@ -276,9 +320,14 @@ export class CartService {
       .select('i.variantId', 'variantId')
       .addSelect('i.batchId', 'batchId')
       .addSelect('b.code', 'batchCode')
+      .addSelect('b.status', 'batchStatus')
+      .addSelect('CAST(b.saleEndsOn AS VARCHAR)', 'saleEndsOn')
+      .addSelect('CAST(b.expectedHarvestOn AS VARCHAR)', 'expectedHarvestOn')
+      .addSelect('b.harvestedQty', 'harvestedQty')
       .addSelect('i.quantity', 'quantity')
       .addSelect('v.unit', 'unit')
       .addSelect('v.label', 'label')
+      .addSelect('v.bundleSize', 'bundleSize')
       .addSelect('v.stockQty', 'stockQty')
       .addSelect('p.id', 'productId')
       .addSelect('p.name', 'productName')
@@ -326,7 +375,7 @@ export class CartService {
           ownerStatus: string;
         }
       >();
-    return rows.map(
+    return cartCapacity(rows).map(
       ({
         farmStatus,
         publicReady,
@@ -346,8 +395,33 @@ export class CartService {
           },
           ownerStatus,
         );
+        const closed =
+          row.batchId &&
+          !acceptsNewOrders({ status: row.batchStatus ?? '', saleEndsOn: row.saleEndsOn }, today);
+        const early = row.batchId && !readyForRetail(row, deliveryOn);
+        const unavailableCode = closed
+          ? 'BATCH_NOT_FOR_SALE'
+          : early && row.harvestedQty === null
+            ? 'BATCH_NOT_READY'
+            : null;
+        const availabilityReason = closed
+          ? row.batchStatus === 'revoked'
+            ? 'Lô đã được thu hồi. Vui lòng bỏ dòng này.'
+            : 'Lô đã ngừng nhận đơn mới. Vui lòng bỏ dòng này.'
+          : early && row.harvestedQty === null
+            ? row.expectedHarvestOn
+              ? `Dự kiến thu ${row.expectedHarvestOn.split('-').reverse().join('/')}, sau ngày giao ${deliveryOn.split('-').reverse().join('/')}.`
+              : 'Nhà vườn chưa xác nhận ngày thu hoạch của lô. Vui lòng hỏi vườn hoặc chọn lô khác.'
+            : row.batchId && row.harvestedQty === 0
+              ? 'Lô này không còn sản lượng để giao. Vui lòng chọn lô khác.'
+              : !row.available
+                ? 'Phiên bản này hiện chưa thể mua.'
+                : null;
         return {
           ...row,
+          available: row.available && !closed && !early,
+          availabilityReason,
+          unavailableCode,
           currentPrice: row.currentPrice === null ? null : String(row.currentPrice),
           farmCanTransact: reason === null,
           farmUnavailableReason: reason,
@@ -365,7 +439,9 @@ export class CartService {
       owners.length > 0
         ? await manager.findOne(Cart, { select: { id: true }, where: owners })
         : null;
-    const rows = cart ? await this.rows(manager, cart.id) : [];
+    const now = this.clock.now();
+    const promise = retailPromise(now);
+    const rows = cart ? await this.rows(manager, cart.id, now) : [];
     // Ảnh đại diện chỉ cần cho màn giỏ hàng; thanh toán dùng `rows` nên không phải đọc ảnh.
     const productIds = [...new Set(rows.map((row) => row.productId))];
     const artisanIds = [...new Set(rows.map((row) => row.artisanId))];
@@ -382,17 +458,25 @@ export class CartService {
       rows.map((row) => ({ ...row, image: photos.get(row.productId)?.[0] ?? null })),
     ).map((group) => ({
       ...group,
+      cutoffHint: promise.cutoffHint,
       farmAvatar: farmAvatars.get(group.artisanId)?.[0] ?? null,
     }));
+    const needsReview = eligibleRows.some(
+      (row) => !row.available || row.quantity > row.maxQuantity,
+    );
     return {
-      revision: cartRevision(eligibleRows),
+      revision: cartRevision(eligibleRows, promise.deliveryOn),
+      ...promise,
+      needsReview,
       // Đếm số loại hoa chứ không cộng số cành: 60 cành ly vẫn là một sản phẩm trong giỏ.
       count: rows.length,
-      payableCount: eligibleRows.length,
-      totalVnd: groups
-        .filter((group) => group.canTransact)
-        .reduce((total, group) => total + BigInt(group.subtotalVnd) + shippingFeeVnd, 0n)
-        .toString(),
+      payableCount: needsReview ? 0 : eligibleRows.length,
+      totalVnd: needsReview
+        ? '0'
+        : groups
+            .filter((group) => group.canTransact)
+            .reduce((total, group) => total + BigInt(group.subtotalVnd) + shippingFeeVnd, 0n)
+            .toString(),
       groups,
     };
   }
@@ -410,7 +494,6 @@ export function groupCart<T extends CartRow>(rows: T[]) {
     subtotalVnd: items
       .reduce((total, item) => total + BigInt(item.currentPrice ?? 0) * BigInt(item.quantity), 0n)
       .toString(),
-    cutoffHint: 'Chốt lúc 16:00 giờ Việt Nam cho chuyến ngày mai.',
     items,
   }));
 }

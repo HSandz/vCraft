@@ -1,3 +1,4 @@
+import { readQueries } from '../../common/queries.js';
 import { requesterFarmIds } from './own-farm.js';
 import { listRfqLines, listBidLines, type RfqLine } from '../quotations/rfq-lines.js';
 import { SelfSplitService } from './self-split.service.js';
@@ -304,10 +305,11 @@ export class SupplyPlanService {
     });
     const bidIds = [...new Set(lines.map((l) => l.bidId))];
     const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
-    const [bids, artisans] = await Promise.all([
-      bidIds.length ? transactionRepository(this.bids).findBy({ id: In(bidIds) }) : [],
-      artisanIds.length ? this.cards(artisanIds) : new Map(),
-    ]);
+    const [bids, artisans] = await readQueries(
+      writeManager(),
+      () => (bidIds.length ? transactionRepository(this.bids).findBy({ id: In(bidIds) }) : []),
+      () => (artisanIds.length ? this.cards(artisanIds) : new Map()),
+    );
     const requested = await listRfqLines(writeManager() ?? this.requests.manager, request.id);
     return visible.map((plan) =>
       this.formatPlanView(
@@ -342,10 +344,11 @@ export class SupplyPlanService {
     const lines = await transactionRepository(this.planLines).findBy({ planId });
     const bidIds = [...new Set(lines.map((l) => l.bidId))];
     const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
-    const [bids, artisans] = await Promise.all([
-      bidIds.length ? transactionRepository(this.bids).findBy({ id: In(bidIds) }) : [],
-      artisanIds.length ? this.cards(artisanIds) : new Map(),
-    ]);
+    const [bids, artisans] = await readQueries(
+      writeManager(),
+      () => (bidIds.length ? transactionRepository(this.bids).findBy({ id: In(bidIds) }) : []),
+      () => (artisanIds.length ? this.cards(artisanIds) : new Map()),
+    );
     return this.formatPlanView(
       plan,
       request,

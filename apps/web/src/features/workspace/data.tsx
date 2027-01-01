@@ -20,11 +20,16 @@ export interface FilterOptions {
   replace?: boolean;
 }
 
-export function useWorkspaceQuery<T>(path: string, enabled = true) {
+export function useWorkspaceQuery<T>(
+  path: string,
+  enabled = true,
+  refresh?: (data: T) => number | false,
+) {
   const userId = useSession().data?.user?.id;
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['workspace', userId, path],
     enabled: Boolean(userId) && enabled,
+    refetchInterval: ({ state: { data } }) => (data != null && refresh ? refresh(data) : false),
     queryFn: ({ signal }) => getWorkspaceData<T>(path, signal),
   });
 }

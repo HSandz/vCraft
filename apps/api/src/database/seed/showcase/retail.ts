@@ -1,9 +1,12 @@
+import { vnDate } from '../../../common/dates.js';
 import { Dispute } from '../../../modules/disputes/dispute.entities.js';
 import { CartService } from '../../../modules/retail/cart.service.js';
 import { ProductVariant } from '../../../modules/catalog/catalog.entities.js';
 import { RetailDisputeService } from '../../../modules/retail/retail-disputes.service.js';
 import { RetailOrder } from '../../../modules/retail/retail.entities.js';
 import { RetailService } from '../../../modules/retail/retail.service.js';
+import { readyForRetail, retailPromise } from '../../../modules/retail/retail-rules.js';
+import { acceptsNewOrders, batchCapacity } from '../../../modules/traceability/batch-rules.js';
 import { Batch } from '../../../modules/traceability/traceability.entities.js';
 import { CANCEL_REASONS, DISPUTE_CASES, VERDICT_NOTES } from './content.js';
 import type { Buyer, Farm, ShowcaseContext } from './context.js';
@@ -89,6 +92,7 @@ export async function* retailStory(ctx: ShowcaseContext, input: RetailOptions): 
     buyer,
     {
       revision: state.revision,
+      deliveryOn: state.deliveryOn,
       addressSnapshot: JSON.stringify([
         address.recipientName,
         address.recipientPhone,
@@ -165,7 +169,12 @@ export async function* retailStory(ctx: ShowcaseContext, input: RetailOptions): 
       );
     return;
   }
-  let go = dayAt(preparing, 1, 8 + ctx.random(7), ctx.random(55));
+  let go = dayAt(
+    preparing,
+    retailPromise(input.start).afterCutoff ? 2 : 1,
+    8 + ctx.random(7),
+    ctx.random(55),
+  );
   yield go;
   for (const id of ids)
     await retail.advance(await seller(ctx, id), id, await version(id), 'in_transit');
@@ -252,17 +261,27 @@ async function openLot(
   item: RetailItem,
   quantity: number,
 ): Promise<string | null> {
-  const lot = await ctx.manager
+  const now = ctx.clock.now();
+  const today = vnDate(now);
+  // Các tình huống đang mở có thể dừng ở ngày trình diễn trước ngày hẹn.
+  const deliveryOn = retailPromise(now).deliveryOn;
+  const readyBy = deliveryOn < ctx.today ? deliveryOn : ctx.today;
+  const lots = await ctx.manager
     .createQueryBuilder(Batch, 'b')
     .where('b."productId" = :product', { product: item.productId })
     .andWhere(`b.status = 'published' AND b."expectedUnit" = :unit`, { unit: item.unit })
-    .andWhere('b."publishedAt" <= :now', { now: ctx.clock.now() })
-    .andWhere('b."expectedQty" - b."reservedQty" - b."deliveredQty" >= :quantity', {
-      quantity: quantity * 4,
-    })
+    .andWhere('b."publishedAt" <= :now', { now })
     .orderBy('b."startDate"')
-    .getOne();
-  return lot?.id ?? null;
+    .addOrderBy('b.code')
+    .getMany();
+  return (
+    lots.find(
+      (lot) =>
+        acceptsNewOrders(lot, today) &&
+        readyForRetail(lot, readyBy) &&
+        (batchCapacity(lot).availableQty ?? 0) >= quantity * 4,
+    )?.id ?? null
+  );
 }
 
 async function* retailDispute(

@@ -6,6 +6,14 @@
 
 [Tìm và chọn nhà vườn](#tìm-và-chọn-nhà-vườn) · [Frontend](#frontend-và-luồng-dữ-liệu) · [Backend](#backend) · [Kiểm tra](#cách-kiểm-tra-và-kết-quả) · [Điểm chung](#diem-chung) · [Trải nghiệm](#trải-nghiệm-tại-vườn)
 
+## Từ lịch hoa tới vị trí vườn
+
+Chọn tháng ở trang làng rồi mở danh bạ và **Khám phá bản đồ**. Từ khóa, tháng và loại hoa được mang theo. [Màn bản đồ](../../apps/web/src/features/village-map/page.tsx) cho đổi tháng trong bộ lọc, tìm tên không dấu và chuyển sang danh sách. Khi mở một ghim, tên vườn, đường tới hồ sơ và lịch đón nằm cùng vùng. Có thể mở lịch trải nghiệm nếu vườn cung cấp. Quay lại từ hồ sơ rồi đóng chi tiết để lấy lại từ khóa, vị trí cuộn và tiêu điểm ở danh sách ban đầu.
+
+`GET /api/map/artisans` nhận `month` từ 1 đến 12 và `category`. [Truy vấn dùng chung](../../apps/api/src/modules/artisans/garden-filters.ts) áp dụng cùng quy tắc với danh bạ, bản đồ còn cần tọa độ. Giờ mở cửa và suất còn đặt được là hai thông tin riêng. Lịch đề xuất bỏ các khung ngắn hơn thời lượng dịch vụ. Khi nền bản đồ lỗi, có thể tiếp tục bằng danh sách.
+
+[Kiểm thử trình duyệt](../../tests/e2e/experience.spec.ts) mở hồ sơ rồi quay lại bằng lịch sử, kiểm tra bàn phím và kích thước hai nút phóng. [Kiểm thử nền](../../tests/e2e/map-tiles.spec.ts) mô phỏng lỗi và khôi phục. Ảnh chụp báo cáo dùng nền thay thế, không xác minh nhà cung cấp ô bản đồ.
+
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
 Nhà vườn cập nhật vị trí và lịch tại hồ sơ. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7.

@@ -37,11 +37,12 @@ export interface MapData {
   items: Pin[];
 }
 
-export const getPins = (category: string, signal: AbortSignal) =>
-  apiFetch<MapData>(
-    `/api/map/artisans${category ? `?category=${encodeURIComponent(category)}` : ''}`,
-    { signal },
-  );
+export function getPins(category: string, signal: AbortSignal, month?: string) {
+  const query = new URLSearchParams();
+  if (category) query.set('category', category);
+  if (month) query.set('month', month);
+  return apiFetch<MapData>(`/api/map/artisans${query.size ? '?' + query : ''}`, { signal });
+}
 
 export const activityNames: Record<string, string> = {
   'tham-quan-vuon': 'Tham quan vườn',

@@ -32,6 +32,10 @@ const MEMBER_REVIEW_TYPES = [
   'plan.sent',
   'allocation.inspection',
   'retail_order.delivered',
+  'retail_order.confirmed',
+  'retail_order.missing',
+  'retail_order.batch_revoked',
+  'order.batch_revoked',
   'retail_order.delivery_failed',
   'reallocation.proposed',
   'reallocation.needs_buyer',
@@ -49,6 +53,7 @@ const MEMBER_REVIEW_TYPES = [
 const MODERATOR_REVIEW_TYPES = [
   'artisan.submitted',
   'artisan.resubmitted',
+  'artisan.contact_requested',
   'artisan.change_requested',
   'review.created',
   'tour.reported',
@@ -57,6 +62,10 @@ const MODERATOR_REVIEW_TYPES = [
 
 const COORDINATOR_REVIEW_TYPES = [
   'request.coordination',
+  'retail_order.missing',
+  'retail_order.missing_reminder',
+  'retail_order.batch_revoked',
+  'order.batch_revoked',
   'reallocation.declined',
   'reallocation.expired',
   'dispute.mediation',
@@ -87,6 +96,7 @@ const SHIPPER_REVIEW_TYPES = [
 ] as const;
 
 const ADMIN_REVIEW_TYPES = [
+  'account.privacy_contact',
   ...new Set([...MODERATOR_REVIEW_TYPES, ...COORDINATOR_REVIEW_TYPES, ...FINANCE_REVIEW_TYPES]),
 ];
 

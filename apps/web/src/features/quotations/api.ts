@@ -107,7 +107,7 @@ export interface RequestDetail extends RequestSummary {
   categoryId: string | null;
   categoryName: string;
   referenceProductId: string | null;
-  referenceProduct: (Party & { bundleSize: number | null }) | null;
+  referenceProduct: (Party & { bundleSize: number | null; seasonMonths: number[] }) | null;
   scope: string | null;
   target: Party | null;
   targetFarms?: (Party & { id: string })[];

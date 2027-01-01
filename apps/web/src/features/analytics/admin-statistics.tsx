@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { Segmented } from '../../components/ui';
 import { decimal } from '../../lib/format';
+import { PeriodInfo } from './period-info';
 import { useMinWidth } from '../../lib/media-query';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -47,7 +48,6 @@ function AdminStatistics() {
   const query = useQuery({
     queryKey: ['admin-analytics', period],
     queryFn: ({ signal }) => getAdminAnalytics(period, signal),
-    placeholderData: keepPreviousData,
   });
   return (
     <Workspace
@@ -111,6 +111,7 @@ function Report({
   ];
   return (
     <div className={styles.page}>
+      <PeriodInfo data={data} />
       <section className={styles.card} aria-label="Số liệu chính">
         <KpiList items={kpis} layout="row" />
       </section>
@@ -191,6 +192,7 @@ function Revenue({ data }: { data: AdminAnalyticsResponse }) {
           <p className={styles.big}>
             {BigInt(total).toLocaleString('vi-VN')} <small>đ</small>
           </p>
+          <p className={styles.label}>Theo ngày tất toán, gồm phí giao nếu có, đã trừ tiền hoàn.</p>
           {change && (
             <p className={styles.label}>
               <strong className={styles[change.tone]}>{change.text}</strong>
@@ -486,8 +488,14 @@ function Categories({ categories }: { categories: AdminAnalyticsResponse['catego
     .sort((a, b) => b.visibleProducts - a.visibleProducts);
   return (
     <Card title="Theo loại hoa">
+      <p className={styles.quiet}>
+        Giá trị hoa theo ngày tạo đơn lẻ đã được xác nhận. Chưa tính phí giao và chưa trừ hoàn một
+        phần.
+      </p>
       {!rows.length ? (
-        <p className={styles.quiet}>Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.</p>
+        <p className={styles.quiet}>
+          Chưa có sản phẩm hiển thị hoặc đơn bán lẻ được xác nhận trong kỳ.
+        </p>
       ) : (
         <Bars
           items={rows.map((cat) => ({
@@ -496,7 +504,7 @@ function Categories({ categories }: { categories: AdminAnalyticsResponse['catego
             value: cat.visibleProducts,
             text:
               `${count(cat.visibleProducts)} sản phẩm` +
-              (BigInt(cat.retailGmvVnd) > 0n ? `, bán lẻ ${vnd(cat.retailGmvVnd)}` : ''),
+              (BigInt(cat.retailGmvVnd) > 0n ? `, đã đặt ${vnd(cat.retailGmvVnd)}` : ''),
           }))}
         />
       )}

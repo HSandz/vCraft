@@ -263,6 +263,13 @@ export class CertificateDto {
 
 export class PublicListQuery {
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  month?: number;
+
+  @IsOptional()
   @Trim()
   @MaxLength(80)
   q?: string;

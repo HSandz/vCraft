@@ -273,9 +273,6 @@
   margin: 0 16px 8px;
 }
 .map :global(.leaflet-control-zoom a) {
-  width: 42px;
-  height: 42px;
-  line-height: 42px;
   color: var(--night);
 }
 .map :global(.leaflet-popup-close-button) {
@@ -899,7 +896,7 @@
     position: relative;
     align-items: center;
     justify-content: space-between;
-    padding: 24px 12px 9px;
+    padding: 44px 12px 9px;
     gap: 8px;
     flex-shrink: 0;
   }
@@ -908,8 +905,7 @@
     top: 0;
     left: 0;
     width: 100%;
-    min-height: 24px;
-    height: 24px;
+    height: 44px;
     background: transparent;
     border: 0;
     cursor: grab;
@@ -953,7 +949,7 @@
     overflow: hidden;
   }
   .stage[data-detail='true'] .dock {
-    padding: 24px 0 0;
+    padding: 44px 0 0;
   }
   .stage[data-detail='true'][data-view='map'] .rail {
     max-height: clamp(232px, 34dvh, 280px);
@@ -1020,11 +1016,6 @@
   }
   .topActions {
     inset-block-start: 6px;
-  }
-  .map :global(.leaflet-control-zoom a) {
-    width: 36px;
-    height: 36px;
-    line-height: 36px;
   }
 }
 /* Khi ngăn dưới mở rộng, giữ thẻ và nút đóng trong vùng bản đồ còn lại. */

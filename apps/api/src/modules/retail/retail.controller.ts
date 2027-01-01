@@ -26,6 +26,7 @@ import {
   CheckoutDto,
   CodPreferenceDto,
   RetailDeliveryDto,
+  RetailListQuery,
   RetailReasonDto,
   RetailVersionDto,
 } from './retail.dto.js';
@@ -78,14 +79,14 @@ export class RetailController {
 
   @Roles('member')
   @Get('retail-orders')
-  list(@CurrentUser() user: AuthUser) {
-    return this.retail.list(user, false);
+  list(@CurrentUser() user: AuthUser, @Query() query: RetailListQuery) {
+    return this.retail.list(user, false, query);
   }
 
   @FarmAccess()
   @Get('my/retail-orders')
-  farm(@CurrentUser() user: AuthUser) {
-    return this.retail.list(user, true);
+  farm(@CurrentUser() user: AuthUser, @Query() query: RetailListQuery) {
+    return this.retail.list(user, true, query);
   }
 
   @Roles('member')
@@ -138,6 +139,18 @@ export class RetailController {
     @Body() dto: RetailDeliveryDto,
   ) {
     return this.retail.deliver(user, id, dto);
+  }
+
+  @Roles('member')
+  @Idempotent(true)
+  @Post('retail-orders/:id/report-missing')
+  @HttpCode(200)
+  reportMissing(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailVersionDto,
+  ) {
+    return this.retail.reportMissing(user, id, dto.version);
   }
 
   @Roles('member')

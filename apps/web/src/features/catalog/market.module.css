@@ -820,6 +820,14 @@
   .card :is(h2, h3) {
     font-size: 17px;
   }
+  .card .byline a,
+  .card :is(h2, h3) a {
+    min-block-size: 44px;
+  }
+  .card :is(h2, h3) a {
+    display: flex;
+    align-items: center;
+  }
   .collection .card {
     padding: 16px 0;
     border-bottom: 1px solid var(--line);
@@ -866,10 +874,6 @@
   }
   .collection .card:not(:first-child) .byline {
     margin: 0;
-  }
-  .collection .card:not(:first-child) .byline a {
-    min-block-size: 28px;
-    padding-block: 3px;
   }
   .card[data-storefront='true'] .photo {
     aspect-ratio: 1.15;

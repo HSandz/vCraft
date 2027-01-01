@@ -1,17 +1,19 @@
-import { DropForm } from '../logistics/pages';
+import { DropForm, SingleDropForm } from '../logistics/pages';
 import { useRef, useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, ConfirmDialog } from '../../components/ui';
 import { notify } from '../../lib/notify';
-import type { Page } from '../../lib/types';
+import { dateTime, unitName } from '../../lib/format';
+import { BatchPicker, batchChoiceLabel, useAvailableBatches } from '../traceability/batch-picker';
+import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { batchStatuses, myBatchesPath, type BatchSummary } from '../traceability/manage-api';
-import { ListPager, useWorkspaceQuery } from '../workspace/data';
+import { ListPager } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import {
   linkAllocationBatches,
+  linkAllocationLines,
   submitAllocationUpdate,
   type Allocation,
   type OrderDetail,
@@ -35,7 +37,17 @@ export function ArtisanOrderPage() {
     <Protected farm={{}} active>
       <OrderLoader
         role="artisan"
-        actions={(part, order) => <AllocationActions part={part} order={order} />}
+        actions={(part, order) => (
+          <AllocationActions
+            key={JSON.stringify([
+              part.id,
+              part.lineSources,
+              part.batches.map((b) => [b.id, b.allocatedQty]),
+            ])}
+            part={part}
+            order={order}
+          />
+        )}
       />
     </Protected>
   );
@@ -44,35 +56,104 @@ export function ArtisanOrderPage() {
 const MAX_LINKED_LOTS = 20;
 
 function AllocationActions({ part, order }: { part: Allocation; order: OrderDetail }) {
+  const owner = useSession().data?.user?.farm?.isOwner;
+  const [unsaved, setUnsaved] = useState(false);
+  const [revision, setRevision] = useState(0);
   const endpoint = `/api/allocations/${part.id}`;
-  if (order.status === 'awaiting_deposit') return <p>Chờ khách mua đặt cọc để bắt đầu sản xuất.</p>;
-  if (order.commercial && ['packed', 'in_transit'].includes(part.status))
-    return <DropForm part={part} />;
-  if (order.commercial && part.status === 'disputed')
+  if (order.status === 'awaiting_deposit')
     return (
       <p>
-        <ActionLink tone="secondary" to="/quan-ly/khieu-nai">
-          Xem yêu cầu khiếu nại
-        </ActionLink>
+        Chờ khách mua đặt cọc để bắt đầu sản xuất.
+        {order.depositDueAt && ` Hạn ${dateTime(order.depositDueAt)}.`}
       </p>
+    );
+  const canChange =
+    part.status === 'in_production' ||
+    (part.status === 'packed' && !part.hasOpenShipment && !part.deliveredQty);
+  const edits: LotEdits = {
+    onDirty: setUnsaved,
+    reset: unsaved
+      ? () => {
+          setRevision((n) => n + 1);
+          setUnsaved(false);
+        }
+      : undefined,
+  };
+  const sources = canChange && (
+    <div key={revision}>
+      {part.contractSnapshot?.lines ? (
+        <LineLots part={part} {...edits} />
+      ) : (
+        <Disclosure summary="Liên kết lô hoa">
+          <LinkLots part={part} order={order} {...edits} />
+        </Disclosure>
+      )}
+      {unsaved && <p role="status">Lưu nguồn đã chọn hoặc bỏ thay đổi trước khi tiếp tục.</p>}
+    </div>
+  );
+  if (order.commercial && ['packed', 'in_transit'].includes(part.status))
+    return (
+      <>
+        {sources}
+        {(!canChange || !unsaved) && <DropForm part={part} order={order} />}
+      </>
+    );
+  if (order.commercial && part.status === 'disputed')
+    return (
+      <>
+        {part.replacementShipmentId && (
+          <ActionLink tone="secondary" to={`/giao-hang?chuyen=${part.replacementShipmentId}`}>
+            Mở chuyến giao bù
+          </ActionLink>
+        )}
+        {owner && part.disputeId ? (
+          <ActionLink tone="secondary" to={`/quan-ly/khieu-nai/${part.disputeId}`}>
+            Xem yêu cầu khiếu nại
+          </ActionLink>
+        ) : part.disputeStatus === 'awaiting_vendor_response' ? (
+          <p>Báo chủ vườn mở hồ sơ khiếu nại và phản hồi cho khách.</p>
+        ) : null}
+      </>
     );
   if (part.status === 'pending')
     return <Command endpoint={endpoint + '/start'} label="Bắt đầu phần việc" />;
+  if (part.status === 'delivered' && part.inspectionEndsAt)
+    return <p>Chờ khách kiểm nhận đến {dateTime(part.inspectionEndsAt)}.</p>;
   if (part.status !== 'in_production') return null;
+  const held = part.batches.reduce((sum, b) => sum + (b.allocatedQty ?? 0), 0);
+  const shortage =
+    !part.contractSnapshot?.lines && part.batches.some((b) => b.tracked) && held < part.quantity;
+  const revoked = part.batches.some((b) => b.status === 'revoked');
   return (
     <>
       <Disclosure summary="Cập nhật tiến độ">
         <AllocationForm endpoint={endpoint} mode="progress" part={part} />
       </Disclosure>
-      {part.contractSnapshot?.lines ? (
-        <p>Lô hoa được giữ theo từng dòng đã chốt với khách.</p>
-      ) : (
-        <Disclosure summary="Liên kết lô hoa">
-          <LinkLots part={part} />
-        </Disclosure>
-      )}
-      {order.commercial ? (
-        <Command endpoint={endpoint + '/pack'} label="Hoàn tất đóng gói" />
+      {sources}
+      {unsaved ? null : shortage ? (
+        <p role="status">
+          Đang giữ {held}/{part.quantity} {unitName[order.unit]}. Cần giữ thêm{' '}
+          {part.quantity - held} trước khi đóng gói.
+        </p>
+      ) : revoked ? (
+        <p role="alert">
+          Có lô đã thu hồi. Vui lòng thay nguồn chưa cam kết hoặc liên hệ điều phối trước khi xuất
+          hàng.
+        </p>
+      ) : order.commercial ? (
+        <>
+          {['pickup', 'delivery', 'farm_delivery'].includes(order.receiveMethod) && (
+            <SingleDropForm part={part} order={order} />
+          )}
+          <Command
+            endpoint={endpoint + '/pack'}
+            label={
+              order.receiveMethod === 'pickup'
+                ? 'Hoàn tất đóng gói để khách nhận'
+                : 'Hoàn tất đóng gói'
+            }
+          />
+        </>
       ) : (
         <Disclosure summary="Ghi nhận giao hàng">
           <AllocationForm endpoint={endpoint} mode="deliver" part={part} />
@@ -190,17 +271,94 @@ function AllocationForm({
   );
 }
 
-function LinkLots({ part }: { part: Allocation }) {
-  const [page, setPage] = useState(1);
+interface LotEdits {
+  onDirty: (dirty: boolean) => void;
+  reset: (() => void) | undefined;
+}
+
+function LineLots({ part, onDirty, reset }: { part: Allocation } & LotEdits) {
+  const lines = part.contractSnapshot?.lines ?? [];
+  const free = lines.filter((line) => !line.batchId);
+  const save = useWrite(
+    (form: FormData) =>
+      linkAllocationLines(
+        part.id,
+        free.flatMap((line) => {
+          const batchId = String(form.get('source-' + line.rfqLineItemId) ?? '');
+          return batchId ? [{ rfqLineItemId: line.rfqLineItemId, batchId }] : [];
+        }),
+      ),
+    () => {
+      onDirty(false);
+      notify.success('Đã lưu nguồn theo từng dòng hoa');
+    },
+  );
+  if (!free.length)
+    return <p>Đã chốt lô cho tất cả các dòng hoa. Vườn cần giao đúng lô trên hợp đồng.</p>;
+  return (
+    <Disclosure summary="Chọn nguồn theo dòng hoa">
+      <form onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}>
+        {free.map((line) => {
+          const initial = part.lineSources?.find(
+            (s) => s.rfqLineItemId === line.rfqLineItemId,
+          )?.batchId;
+          const source = part.batches.find((b) => b.id === initial);
+          return (
+            <fieldset key={line.rfqLineItemId} disabled={save.isPending}>
+              <legend>
+                {line.title} · {line.quantity} {unitName[line.unit]}
+              </legend>
+              <BatchPicker
+                onChange={() => onDirty(true)}
+                name={'source-' + line.rfqLineItemId}
+                title={line.title}
+                quantity={line.quantity}
+                filter={{
+                  categoryId: part.lineCategories?.[line.rfqLineItemId] ?? '',
+                  unit: line.unit,
+                  deliverOn: part.committedOn,
+                }}
+                initial={initial}
+                initialLabel={source ? `${source.name} · ${source.code}` : undefined}
+              />
+            </fieldset>
+          );
+        })}
+        <Feedback error={save.error} />
+        <Button busy={save.isPending}>Lưu nguồn theo dòng</Button>
+        {reset && (
+          <Button type="button" tone="quiet" disabled={save.isPending} onClick={reset}>
+            Bỏ thay đổi lô
+          </Button>
+        )}
+      </form>
+    </Disclosure>
+  );
+}
+
+function LinkLots({
+  part,
+  order,
+  onDirty,
+  reset,
+}: {
+  part: Allocation;
+  order: OrderDetail;
+} & LotEdits) {
+  const { query, page, setPage, term, setTerm } = useAvailableBatches({
+    categoryId: order.categoryId,
+    unit: order.unit,
+    deliverOn: part.committedOn,
+  });
   const [selection, setSelection] = useState<Map<string, number>>(
     () => new Map(part.batches.map((batch) => [batch.id, batch.allocatedQty ?? 0])),
   );
-  const query = useWorkspaceQuery<Page<BatchSummary>>(
-    `${myBatchesPath}?status=public&page=${page}`,
-  );
   const write = useWrite(
     (items: { batchId: string; allocatedQty: number }[]) => linkAllocationBatches(part.id, items),
-    () => notify.success('Đã lưu liên kết lô hoa'),
+    () => {
+      onDirty(false);
+      notify.success('Đã lưu liên kết lô hoa');
+    },
   );
   // Nút lưu luôn bấm được; chọn quá giới hạn thì báo lỗi khi gửi (nút chỉ khóa lúc đang gọi API).
   const [submitted, setSubmitted] = useState(false);
@@ -222,17 +380,58 @@ function LinkLots({ part }: { part: Allocation }) {
         );
       }}
     >
+      <Control
+        name="tim-lo"
+        label={`Tìm lô cùng loại, tính theo ${unitName[order.unit]}`}
+        type="search"
+        maxLength={100}
+        value={term}
+        onChange={(e) => setTerm(e.target.value)}
+        placeholder="Mã lô, tên lứa hoặc sản phẩm"
+      />
+      {part.batches
+        .filter((b) => !query.data?.items.some((item) => item.id === b.id) && selection.has(b.id))
+        .map((b) => (
+          <p key={b.id}>
+            {b.name} · {b.code} · Đã giữ {b.allocatedQty ?? 0} {unitName[order.unit]}
+            {b.status === 'revoked'
+              ? ' · Đã thu hồi'
+              : !b.acceptsNewOrders
+                ? ' · Ngừng nhận đơn mới'
+                : ''}
+            <Button
+              type="button"
+              tone="quiet"
+              disabled={write.isPending}
+              onClick={() => {
+                onDirty(true);
+                setSelection((old) => {
+                  const next = new Map(old);
+                  next.delete(b.id);
+                  return next;
+                });
+              }}
+            >
+              Bỏ liên kết
+            </Button>
+          </p>
+        ))}
       <QueryContent
         query={query}
         empty={(data) => !data.items.length}
-        emptyTitle="Chưa có lô công khai"
-        next="Công bố ít nhất một lô để gắn vào phần việc."
+        emptyTitle="Chưa có lô phù hợp"
+        next="Kiểm tra loại hoa, đơn vị, hạn nhận đơn và ngày thu hoạch của lô."
       >
         {({ items }) => (
           <fieldset>
             <legend>Chọn lô truy xuất và số lượng giữ chỗ</legend>
             {items.map((batch) => {
               const checked = selection.has(batch.id);
+              const available =
+                batch.availableQty === null
+                  ? null
+                  : batch.availableQty +
+                    (part.batches.find((b) => b.id === batch.id)?.allocatedQty ?? 0);
               const qty = selection.get(batch.id) ?? 0;
               return (
                 <div key={batch.id} className={styles.grid}>
@@ -241,26 +440,23 @@ function LinkLots({ part }: { part: Allocation }) {
                       type="checkbox"
                       checked={checked}
                       disabled={write.isPending}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        onDirty(true);
+                        const selected = event.target.checked;
                         setSelection((old) => {
                           const next = new Map(old);
-                          if (event.target.checked) {
+                          if (selected) {
                             const used = [...next.values()].reduce((sum, value) => sum + value, 0);
                             const remaining = Math.max(0, part.quantity - used);
                             const suggested =
-                              batch.availableQty !== null
-                                ? Math.min(batch.availableQty, remaining)
-                                : 0;
+                              available !== null ? Math.min(available, remaining) : 0;
                             next.set(batch.id, suggested);
                           } else next.delete(batch.id);
                           return next;
-                        })
-                      }
+                        });
+                      }}
                     />
-                    {batch.name} · {batch.code} · {batchStatuses[batch.status]}
-                    {batch.availableQty !== null
-                      ? ` · Còn ${batch.availableQty.toLocaleString('vi-VN')}`
-                      : ' · Chỉ truy xuất'}
+                    {batchChoiceLabel(batch)}
                   </label>
                   {checked && batch.availableQty !== null && (
                     <label>
@@ -268,10 +464,11 @@ function LinkLots({ part }: { part: Allocation }) {
                       <input
                         type="number"
                         min={0}
-                        max={part.quantity}
+                        max={Math.min(available ?? 0, part.quantity)}
                         value={qty}
                         disabled={write.isPending}
                         onChange={(event) => {
+                          onDirty(true);
                           const val = Math.max(0, Number(event.target.value) || 0);
                           setSelection((old) => {
                             const next = new Map(old);
@@ -291,7 +488,7 @@ function LinkLots({ part }: { part: Allocation }) {
       {query.data && <ListPager page={page} total={query.data.total} onChange={setPage} />}
       <p>
         Đã chọn {selection.size} lô · Tổng giữ chỗ {totalSelectedQty.toLocaleString('vi-VN')}/
-        {part.quantity.toLocaleString('vi-VN')}.
+        {part.quantity.toLocaleString('vi-VN')} {unitName[order.unit]}.
       </p>
       {limitError && (
         <p role="alert" tabIndex={-1} ref={limitRef} className={styles.danger}>
@@ -305,6 +502,11 @@ function LinkLots({ part }: { part: Allocation }) {
       <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : 'Lưu liên kết lô'}
       </Button>
+      {reset && (
+        <Button type="button" tone="quiet" disabled={write.isPending} onClick={reset}>
+          Bỏ thay đổi lô
+        </Button>
+      )}
     </form>
   );
 }

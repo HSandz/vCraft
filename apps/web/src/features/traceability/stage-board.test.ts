@@ -41,7 +41,7 @@ describe('stage-board', () => {
       'Chăm sóc',
       'Nở',
       'Thu hoạch',
-      'Đã bán',
+      'Đã xuất / đóng',
     ]);
   });
 
@@ -80,7 +80,7 @@ describe('stage-board', () => {
     ).toBe('thu-hoi');
   });
 
-  it('ưu tiên xếp lô đã đóng hoặc đã giao vào cột Đã bán và không trộn lô chưa giao thành Đã bán', () => {
+  it('phân biệt đã đóng, đã giao đủ và đang thu hoạch sau khi giao một phần', () => {
     expect(classifyBatchStage(makeBatch({ status: 'closed', latestStage: 'Thu hoạch' }))).toBe(
       'da-ban',
     );
@@ -99,10 +99,11 @@ describe('stage-board', () => {
           status: 'published',
           latestStage: 'Phân loại, bó, đóng gói',
           deliveredQty: 83,
+          harvestedQty: 83,
         }),
       ),
     ).toBe('da-ban');
-    // Đã có số lượng giao thật thì là Đã bán dù mốc mới nhất là Chăm sóc, khớp đường đếm toàn vườn.
+    // Đã giao 40/500, vẫn tìm được lô này trong nhóm đang thu hoạch.
     expect(
       classifyBatchStage(
         makeBatch({
@@ -111,9 +112,9 @@ describe('stage-board', () => {
           deliveredQty: 40,
         }),
       ),
-    ).toBe('da-ban');
+    ).toBe('thu-hoach');
     expect(classifyBatchStage(makeBatch({ status: 'draft', latestStage: null }))).toBe('lam-dat');
-    expect(classifyBatchStage(makeBatch({ status: 'published', deliveredQty: 120 }))).toBe(
+    expect(classifyBatchStage(makeBatch({ status: 'published', deliveredQty: 500 }))).toBe(
       'da-ban',
     );
   });

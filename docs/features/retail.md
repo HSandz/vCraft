@@ -4,13 +4,27 @@
 
 Luồng mua lẻ và hộp mẫu triển khai theo [đặc tả thương mại](../srs-commercial.md#56-b2c-retail-cart-sample-boxes--direct-checkout-cart). Đơn theo từng vườn có tiến trình giao, kiểm nhận, khiếu nại và đánh giá riêng.
 
+## Kiểm tra đúng lô, quy cách và ngày giao
+
+Từ QR, chọn quy cách lẻ và số lượng. Giỏ ghi mã lô bên cạnh tên hàng. Nhiều dòng cùng quy cách dùng chung tồn quy cách, nhiều quy cách từ một lô cùng dùng sản lượng còn lại của lô. [Dịch vụ giỏ](../../apps/api/src/modules/retail/cart.service.ts) tính lại hai giới hạn này cả khi thêm và khi đọc giỏ. Nếu không đủ, sửa số lượng hoặc bỏ dòng để đặt tiếp. Việc thêm vào giỏ chưa giữ tồn.
+
+[Ngày giao](../../apps/api/src/modules/retail/retail-rules.ts) lấy theo giờ Việt Nam trên máy chủ. Đặt trước 16 giờ dự kiến giao ngày hôm sau, từ 16 giờ giao sau hai ngày. Lô đích danh phải có ngày dự kiến thu không muộn hơn ngày giao hoặc đã xác nhận thực thu dương. Ví dụ dự kiến giao ngày 2 nhưng lô tới ngày 3 mới thu thì khách chưa thể đặt lẻ lô ấy. [Thanh toán](../../apps/web/src/features/retail/checkout.tsx) hiển thị ngày, khung giờ, phí từng vườn và tổng. Khi qua giờ chốt, ngày giao trong `revision` đổi. Máy chủ từ chối bản xem cũ, yêu cầu kiểm tra lại.
+
+[Đặt mua](../../apps/api/src/modules/retail/retail.service.ts) khóa và kiểm tra lại nguồn, giá, địa chỉ và tồn trong giao dịch. Đơn lưu số cành mỗi bó ở `bundleSizeSnapshot` cùng đơn vị và giá. Khi mua lại, xem trước món và nguồn còn hợp lệ. Bó thay quy cách cần chọn lại. Các đơn theo vườn đi thẳng vào việc bán lẻ, không sinh thêm phần phân bổ sỉ.
+
+## Đơn đang giao nhưng khách chưa nhận
+
+Sau hơn 24 giờ kể từ cuối khung hẹn, chủ đơn đang giao có thể **Báo chưa nhận hàng**. Gửi `POST /api/retail-orders/:id/report-missing` kèm phiên bản đơn. Vườn và điều phối nhận thông báo. BQL lọc `issue=missing`, mở đơn rồi tiếp nhận qua `POST /api/admin/retail-orders/:id/acknowledge`. Khách thấy tình trạng đang xác minh. Sau 24 giờ chưa tiếp nhận, tác vụ nền nhắc lại một lần. Ghi nhận giao không thành công đặt lại thông tin báo chưa nhận để theo dõi lần giao mới.
+
+Báo sự cố không tự giải ngân hay hoàn tiền. Đơn đã xuất vẫn cần xác minh với người giao. Quy tắc tự hủy quá 72 giờ dành cho đơn chưa xuất. Sau bàn giao, dùng khiếu nại trong thời gian kiểm nhận. [Kiểm thử giỏ](../../tests/integration/retail-promises.test.mjs) và [kiểm thử giao nhận](../../tests/integration/retail-cancellation.test.mjs) bao gồm tranh chấp tồn, giờ chốt và quyền tiếp nhận.
+
 ## Mục đích và cách sử dụng
 
 - Trên trang hoa, chọn phiên bản bán lẻ và số lượng rồi bấm **Thêm vào giỏ**. Trên trang lứa còn hàng, chọn **Đặt mua từ lứa hoa này** để giữ đúng lô khi thanh toán.
 - Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** hoặc ngay khi thanh toán.
 - Trên màn hình dưới 900 px, [thanh tổng tiền](../../apps/web/src/features/retail/cart.module.css) nằm sát đáy. Trang chừa khoảng cuộn cho cả thanh này và vùng an toàn của thiết bị. Để kiểm tra, mở giỏ nhiều vườn ở 320 × 568 px rồi nhấn Tab lần lượt qua tên hoa, ô số lượng và các nút tăng giảm. Mục đang chọn phải hiện phía trên thanh thanh toán.
 - Con số trên biểu tượng giỏ và trong thông báo là **số loại hoa**, không cộng số cành: 60 cành ly và một bó hồng là 2 sản phẩm (`count` và `payableCount` của `GET /api/cart`).
-- Danh sách đơn mua lẻ và đơn bán lẻ tải tối đa 500 đơn gần nhất một lần, chia 20 đơn mỗi trang; số đếm ở bộ lọc tính trên toàn bộ danh sách đã tải.
+- [Danh sách đơn](../../apps/web/src/features/retail/pages.tsx) lưu nhóm trạng thái và số trang trên URL. Khi chuyển nhóm, danh sách trở về trang đầu. [Dịch vụ bán lẻ](../../apps/api/src/modules/retail/retail.service.ts) đếm trên toàn bộ lịch sử của khách hoặc vườn, lọc trước khi lấy 20 đơn mỗi trang. Thử nhóm **Đang xử lý** trong [ca 501 đơn](../../tests/integration/retail-promises.test.mjs) để tìm đơn đang giao nằm sau 500 đơn đã hủy.
 - Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức; **Chuyển khoản QR (SePay)** là mặc định khi đã cấu hình và trang tự cập nhật khi tiền về ([chi tiết](payments.md#thanh-toan-qua-sepay)). Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
 - Nhà vườn mở **Đơn lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua lẻ** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
 - Hoa giao không được thì nhà vườn bấm **Giao không thành công** và ghi lý do; đơn quay về bước chuẩn bị để giao lại hoặc hủy.
@@ -82,7 +96,7 @@ Từ kênh nhà vườn, mở `/quan-ly/khieu-nai/ban-le/:id` để đọc đún
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/cart`, `PUT /api/cart/items`                                     | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng.                                                       |
 | `POST /api/cart/checkout`                                                  | Khách mua đã xác minh email. Gửi `revision`, `addressSnapshot`, `addressId`, `timeSlot`, `paymentMethod` và tiêu đề `Idempotency-Key`. |
-| `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                                                              |
+| `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Dùng `group`, `page` cho khách hoặc vườn. Trả `items`, `counts` theo nhóm, `total` sau lọc, `page`, `pageSize`.                                                                                              |
 | `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                                                            |
 | `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                                                                |
 | `POST /api/retail-orders/:id/cancel`                                       | Khách mua hoặc người của vườn bán; `version`, `reason` (5–300 ký tự), khóa chống lặp.                                                  |

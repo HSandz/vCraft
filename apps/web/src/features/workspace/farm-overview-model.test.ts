@@ -3,6 +3,7 @@ import type { BatchBoardResponse } from '../traceability/manage-api';
 import {
   buildLotBarSegments,
   flowerSeasonLabel,
+  jobDeadline,
   pickQuickJournalLot,
   pickTodayPriority,
 } from './farm-overview-model';
@@ -22,6 +23,67 @@ function makeWork(overrides: Partial<ArtisanWork> = {}): ArtisanWork {
 }
 
 describe('farm-overview-model', () => {
+  it('phân biệt ngày cam kết, lịch giao và thời hạn giao bù ở múi giờ Việt Nam', () => {
+    const trip = {
+      id: 't',
+      kind: 'shipment',
+      code: 'YC-01',
+      title: 'Hoa hồng',
+      action: 'dispatch',
+      state: 'action',
+      late: false,
+      dueAt: '2026-12-31T20:00:00Z',
+    } as const;
+    expect(jobDeadline({ ...trip, dueKind: 'commitment' })).toBe('Ngày cam kết 01/01/2027');
+    expect(jobDeadline({ ...trip, dueKind: 'scheduled' })).toBe('Hẹn giao 03:00 01/01/2027');
+    expect(jobDeadline({ ...trip, dueKind: 'replacement' })).toBe('Hạn giao bù 03:00 01/01/2027');
+  });
+  it('lấy hạn sớm nhất có thể làm, không thúc giao khi chờ trả đủ', () => {
+    const work = makeWork({
+      operations: [
+        {
+          id: 'retail',
+          title: 'Hoa hồng',
+          kind: 'retail',
+          state: 'action',
+          code: 'BL',
+          dueAt: '2026-12-26T12:00:00+07:00',
+          late: false,
+          action: 'prepare',
+        },
+        {
+          id: 'ship',
+          title: 'Chờ trả đủ',
+          kind: 'shipment',
+          state: 'waiting',
+          code: 'YC',
+          dueAt: '2026-12-26T06:00:00+07:00',
+          late: false,
+          action: 'balance',
+        },
+      ],
+      awaitingBid: {
+        total: 1,
+        items: [
+          {
+            id: 'bid',
+            title: 'Cúc chào giá',
+            unit: 'canh',
+            quantity: 30,
+            code: 'YC',
+            neededOn: null,
+            bidDeadline: '2026-12-26T08:00:00+07:00',
+          },
+        ],
+      },
+    });
+    expect(pickTodayPriority(work).to).toBe('/quan-ly/yeu-cau-nhan-duoc/bid');
+    work.awaitingBid = { total: 0, items: [] };
+    expect(pickTodayPriority(work).to).toBe('/quan-ly/don-ban-le/retail');
+    work.operations = work.operations!.slice(1);
+    expect(pickTodayPriority(work).title).toBe('Chờ khách trả đủ');
+  });
+
   it('xác định đúng vụ hoa Tây Tựu theo tháng', () => {
     expect(flowerSeasonLabel('2026-12-26')).toBe('VỤ ĐÔNG XUÂN');
     expect(flowerSeasonLabel('2026-01-15')).toBe('VỤ ĐÔNG XUÂN');

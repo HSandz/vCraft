@@ -16,10 +16,12 @@ import {
   Payout,
   PayoutEvent,
 } from '../payments/payments.entities.js';
+import { unitName } from '../quotations/request-format.js';
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RetailOrder, RetailOrderItem } from '../retail/retail.entities.js';
 import { FarmMetrics } from '../reviews/review.entities.js';
 import { Batch } from '../traceability/traceability.entities.js';
+import { batchCapacity, acceptsNewOrders } from '../traceability/batch-rules.js';
 import { TourBooking } from '../tourism/tourism.entities.js';
 import {
   ANALYTICS_PERIODS,
@@ -151,7 +153,15 @@ export class AnalyticsService {
       throw notFound('Không tìm thấy hồ sơ nhà vườn.', 'FARM_NOT_FOUND');
     }
 
-    const ledgerRows = await this.channelTotals(window, farm.id);
+    const before = previousWindow(window);
+    const [ledgerRows, previousLedger] = await Promise.all([
+      this.channelTotals(window, farm.id),
+      this.channelTotals(before, farm.id),
+    ]);
+    const previousTotal = previousLedger.reduce(
+      (sum, row) => sum + BigInt(row.releasedVnd) + BigInt(row.commissionVnd),
+      0n,
+    );
 
     const byChannel = new Map<'wholesale' | 'retail' | 'tourism', ChannelRevenueBreakdown>();
     for (const ch of ['wholesale', 'retail', 'tourism'] as const) {
@@ -240,6 +250,7 @@ export class AnalyticsService {
         .innerJoin(Product, 'p', 'p.id = roi.productId')
         .select('roi.productId', 'productId')
         .addSelect('p.name', 'productName')
+        .addSelect('roi.unitSnapshot', 'unit')
         .addSelect('SUM(roi.quantity)', 'unitsSold')
         .addSelect('SUM(roi.lineTotalVnd)', 'revenueVnd')
         .where('ro.artisanId = :farm', { farm: farm.id })
@@ -247,11 +258,15 @@ export class AnalyticsService {
         .andWhere('ro.createdAt >= :from AND ro.createdAt <= :to', window)
         .groupBy('roi.productId')
         .addGroupBy('p.name')
+        .addGroupBy('roi.unitSnapshot')
         .orderBy('SUM(roi.lineTotalVnd)', 'DESC')
+        .addOrderBy('roi.productId', 'ASC')
+        .addOrderBy('roi.unitSnapshot', 'ASC')
         .limit(8)
         .getRawMany<{
           productId: string;
           productName: string;
+          unit: string;
           unitsSold: string;
           revenueVnd: string;
         }>(),
@@ -277,6 +292,11 @@ export class AnalyticsService {
       period,
       from: window.from.toISOString(),
       to: window.to.toISOString(),
+      previous: {
+        from: before.from.toISOString(),
+        to: before.to.toISOString(),
+        gmvVnd: previousTotal.toString(),
+      },
       farm: { id: farm.id, name: farm.name, slug: farm.slug },
       channels: {
         wholesale,
@@ -330,24 +350,33 @@ export class AnalyticsService {
         })
       : [];
     const productById = new Map(products.map((p) => [p.id, p]));
+    const today = vnDate(this.clock.now());
     return batches
-      .map((batch) => {
-        const capacityQty = batch.harvestedQty || batch.expectedQty || 0;
+      .flatMap((batch) => {
+        if (!acceptsNewOrders(batch, today)) return [];
+        const { harvestedQty, expectedQty, availableQty } = batchCapacity(batch);
+        const capacityQty = harvestedQty ?? expectedQty;
+        if (
+          capacityQty === null ||
+          availableQty === null ||
+          (availableQty > 50 && availableQty * 5 > capacityQty)
+        )
+          return [];
         const product = productById.get(batch.productId)!;
-        return {
-          id: batch.id,
-          code: batch.code,
-          batchName: batch.name,
-          productName: product.name,
-          capacityQty,
-          availableQty: Math.max(0, capacityQty - batch.reservedQty),
-          unit: batch.expectedUnit ?? product.unit,
-        };
+        return [
+          {
+            id: batch.id,
+            code: batch.code,
+            batchName: batch.name,
+            productName: product.name,
+            capacityQty,
+            availableQty,
+            actual: harvestedQty !== null,
+            unit: batch.expectedUnit ?? product.unit,
+          },
+        ];
       })
-      .filter(
-        (b) => b.capacityQty > 0 && (b.availableQty <= 50 || b.availableQty * 5 <= b.capacityQty),
-      )
-      .sort((x, y) => x.availableQty - y.availableQty)
+      .sort((x, y) => x.availableQty - y.availableQty || x.code.localeCompare(y.code))
       .slice(0, 10);
   }
 
@@ -357,7 +386,7 @@ export class AnalyticsService {
       'Nhóm chỉ số',
       'Kênh / Mục',
       'Kỳ báo cáo',
-      'GMV (VND)',
+      'Giá trị (VND)',
       'Thực nhận nhà vườn (VND)',
       'Phí sàn (VND)',
       'Ghi chú',
@@ -370,7 +399,7 @@ export class AnalyticsService {
         report.channels.wholesale.gmvVnd,
         report.channels.wholesale.netEarningsVnd,
         report.channels.wholesale.commissionVnd,
-        'Đối soát từ escrow_ledger',
+        'Theo ngày tất toán, gồm phí giao nếu có, đã trừ hoàn tiền',
       ],
       [
         'Doanh thu theo kênh',
@@ -379,7 +408,7 @@ export class AnalyticsService {
         report.channels.retail.gmvVnd,
         report.channels.retail.netEarningsVnd,
         report.channels.retail.commissionVnd,
-        'Đối soát từ escrow_ledger',
+        'Theo ngày tất toán, gồm phí giao nếu có, đã trừ hoàn tiền',
       ],
       [
         'Doanh thu theo kênh',
@@ -388,7 +417,7 @@ export class AnalyticsService {
         report.channels.tourism.gmvVnd,
         report.channels.tourism.netEarningsVnd,
         report.channels.tourism.commissionVnd,
-        'Đối soát từ escrow_ledger',
+        'Theo ngày tất toán, gồm phí giao nếu có, đã trừ hoàn tiền',
       ],
       [
         'Tổng cộng',
@@ -411,16 +440,19 @@ export class AnalyticsService {
     ];
     for (const prod of report.topProducts) {
       rows.push([
-        'Sản phẩm bán chạy',
+        'Giá trị hoa đã đặt',
         prod.productName,
         report.period,
         prod.revenueVnd,
         '',
         '',
-        `Số lượng: ${prod.unitsSold}`,
+        `${prod.unitsSold} ${unitName(prod.unit)} theo ngày tạo đơn lẻ, chưa gồm giao hàng, trước hoàn một phần`,
       ]);
     }
-    return buildCsv(headers, rows);
+    return buildCsv(
+      [...headers, 'Từ ngày (VN)', 'Đến ngày (VN)'],
+      rows.map((row) => [...row, vnDate(new Date(report.from)), vnDate(new Date(report.to))]),
+    );
   }
 
   async adminAnalytics(role: Role, rawPeriod?: string) {
@@ -765,7 +797,10 @@ export class AnalyticsService {
         ]);
       }
     }
-    return buildCsv(headers, rows);
+    return buildCsv(
+      [...headers, 'Từ ngày (VN)', 'Đến ngày (VN)'],
+      rows.map((row) => [...row, vnDate(new Date(report.from)), vnDate(new Date(report.to))]),
+    );
   }
 }
 

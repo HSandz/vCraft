@@ -76,6 +76,14 @@ export function vnSlotTimestamp(visitDate: string | Date, hhmm: string): Date {
   return new Date(`${day}T${hhmm}:00+07:00`);
 }
 
+export function fitsVisit(
+  slot: { startTime: string; endTime: string },
+  durationMinutes: number,
+): boolean {
+  const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  return minutes(slot.endTime) - minutes(slot.startTime) >= durationMinutes;
+}
+
 export function canFreeCancel(
   visitDate: string | Date,
   startTime: string,
@@ -90,6 +98,45 @@ export function canFreeCancel(
 export function hasSlotEnded(visitDate: string | Date, endTime: string, now: Date): boolean {
   const end = vnSlotTimestamp(visitDate, endTime);
   return now.getTime() >= end.getTime();
+}
+
+/** Quyền thanh toán có thể đã hết trước khi tác vụ nền trả chỗ. */
+export function ticketWindow(
+  booking: {
+    status: string;
+    paymentExpiresAt: Date;
+    visitDate: string;
+    startTime: string;
+    endTime: string;
+    durationMinutes: number;
+    freeCancelHours: number;
+  },
+  now: Date,
+) {
+  const visitEnded = hasSlotEnded(booking.visitDate, booking.endTime, now);
+  const holdExpired =
+    booking.status === 'pending_payment' &&
+    (booking.paymentExpiresAt <= now || visitEnded || !fitsVisit(booking, booking.durationMinutes));
+  const start = vnSlotTimestamp(booking.visitDate, booking.startTime).getTime();
+  const end = vnSlotTimestamp(booking.visitDate, booking.endTime).getTime();
+  const changes =
+    booking.status === 'pending_payment' && !holdExpired
+      ? [booking.paymentExpiresAt.getTime(), end]
+      : booking.status === 'confirmed'
+        ? [
+            start - booking.freeCancelHours * 3_600_000 + 1,
+            start,
+            end,
+            end + NO_SHOW_GRACE_HOURS * 3_600_000 + 1,
+          ]
+        : [];
+  // Khoảng chờ do máy chủ tính, không phụ thuộc giờ trên thiết bị quét vé.
+  const next = Math.min(...changes.filter((time) => time > now.getTime()));
+  return {
+    visitEnded,
+    holdExpired,
+    refreshAfterMs: Number.isFinite(next) ? next - now.getTime() : null,
+  };
 }
 
 /** Mốc cuối để báo vườn không đón; qua mốc này vé chưa check-in mới thành `no_show`. */

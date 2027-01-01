@@ -123,6 +123,38 @@ test('TK-58: hàng loại hoa chỉ gồm loại đang mùa, mở danh mục đ�
   await expect(trigger).toBeFocused();
 });
 
+test('Lịch hoa đủ các loài của tháng, giữ tháng khi quay lại và xem được nhật ký theo lô', async ({
+  page,
+  request,
+}) => {
+  const home = await (await request.get('/api/home')).json();
+  await page.goto('/lang-hoa?thang=12');
+  const december = page.getByRole('radio', { name: 'Tháng 12', exact: true });
+  await expect(december).toBeChecked();
+  const flowers = home.seasonCalendar.filter((row: { months: number[] }) =>
+    row.months.includes(12),
+  );
+  const links = page.getByRole('list', { name: 'Hoa tháng 12' }).getByRole('link');
+  await expect(links).toHaveCount(flowers.length);
+  for (const [idx, flower] of flowers.entries())
+    await expect(links.nth(idx)).toHaveAttribute('href', `/hoa?phan-loai=${flower.slug}&thang=12`);
+  await december.press('ArrowRight');
+  const january = page.getByRole('radio', { name: 'Tháng 1', exact: true });
+  await expect(january).toBeChecked();
+  await expect(january).toBeFocused();
+  await expect(page).toHaveURL(/lang-hoa\?thang=1$/);
+  await page.getByRole('link', { name: 'Xem các vườn có hoa tháng 1' }).click();
+  await expect(page.getByRole('button', { name: 'Bỏ lọc tháng' })).toBeVisible();
+  await page.goBack();
+  await expect(january).toBeChecked();
+  const journal = page.getByRole('link', { name: /Xem nhật ký lô TT-/ });
+  await expect(journal).toHaveCount(Math.min(home.moments.length, 4));
+  await expect(journal.first().locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}$/);
+  const href = await journal.first().getAttribute('href');
+  await journal.first().click();
+  await expect(page).toHaveURL(href!);
+});
+
 test('TK-59: lứa nổi bật còn đang chăm và kể mốc nhật ký có ảnh theo thứ tự ngày', async ({
   page,
   request,

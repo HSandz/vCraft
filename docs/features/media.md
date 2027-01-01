@@ -12,7 +12,7 @@ Backend và trình tải ảnh giao diện đã triển khai (MED-01). Biểu m�
 
 [MediaService](../../apps/api/src/modules/media/media.service.ts) kiểm tra quyền, chuẩn bị ảnh rồi ghi `media_files` qua repository. [ImageProcessor](../../apps/api/src/modules/media/image-processor.ts) giải mã JPEG/PNG/WebP, giới hạn đầu vào, sinh WebP thu nhỏ tối đa 480 px/100 KB và bản lớn tối đa 1.600 px; [ImageStore](../../apps/api/src/modules/media/image-store.ts) lưu ngoài source. `GET /api/media/:id/thumb|large` trả ảnh; minh chứng riêng tư yêu cầu đúng chủ/BQL, người khác nhận 404.
 
-`PUT /api/media/order` nhận toàn bộ ID theo thứ tự; `PATCH /api/media/:id` sửa `alt`; `DELETE /api/media/:id` xóa. Chính sách ảnh mốc khóa dòng lô trong giao dịch, kiểm tra lại chủ/trạng thái sau xử lý ảnh. Đóng/thu hồi trước khi upload ghi thì nhận 409. Đếm ảnh/xóa dưới cùng khóa bảo đảm hai lệnh xóa đồng thời không xóa hết ảnh mốc. Xem [traceability](traceability.md).
+`PUT /api/media/order` nhận toàn bộ ID theo thứ tự; `PATCH /api/media/:id` sửa `alt`; `DELETE /api/media/:id` xóa. Chính sách ảnh mốc khóa dòng lô trong giao dịch, kiểm tra lại chủ/trạng thái sau xử lý ảnh; đóng/thu hồi trước khi upload ghi thì nhận 409. Chính sách ảnh sản phẩm (`product`) cũng khóa dòng sản phẩm trong giao dịch và truyền `manager` vào `beforeRemove`/`countFor`. Đếm ảnh và xóa dưới cùng khóa bảo đảm hai lệnh xóa đồng thời không xóa hết ảnh mốc hoặc ảnh cuối của sản phẩm đang hiển thị. Xem [traceability](traceability.md) và [catalog](catalog.md).
 
 ## Kiểm tra và giới hạn
 
@@ -20,7 +20,7 @@ Khi cấu hình `MEDIA_S3_BUCKET`, API lưu WebP trong bucket riêng của Neon 
 
 **Giới hạn bộ nhớ khi tải lên.** multer giữ cả tệp trong bộ nhớ, nên [imageUpload](../../apps/api/src/modules/media/media.controller.ts) (dùng chung cho media, hồ sơ nhà vườn và mốc truy xuất) đặt mỗi tệp tối đa 10 MB và 10 tệp mỗi yêu cầu (tối đa 100 MB bộ nhớ, cộng hạn mức 30 lần/10 phút/tài khoản). Ảnh 8-10 MB vẫn bị từ chối riêng, báo theo tên (422, QT-ANH-02/05); tệp quá 10 MB bị multer cắt và API trả 413 `PAYLOAD_TOO_LARGE` kèm thông điệp tiếng Việt "Mỗi ảnh tối đa 8 MB", không phải 500. sharp giới hạn đầu vào 60 triệu điểm ảnh (`MAX_INPUT_PIXELS`, trước đây 120 triệu) để chặn ảnh nén cực nhỏ nhưng giải nén rất lớn.
 
-`npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. E2E KB-02 tải nhiều ảnh mốc trên điện thoại và kiểm tiến trình/kết quả. Kết quả ở [development](../development.md#ket-qua). Tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.
+`npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh mốc lẫn ảnh sản phẩm. E2E KB-02 tải nhiều ảnh mốc trên điện thoại và kiểm tiến trình/kết quả. Kết quả ở [development](../development.md#ket-qua). Tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa đồng thời áp dụng cho ảnh mốc, ảnh sản phẩm và minh chứng hồ sơ, chưa khóa toàn bộ các loại ảnh khác.
 
 ## Ảnh minh họa AI trong demo
 

@@ -2452,7 +2452,9 @@
   --tab-line-h: 2px;
 }
 .workspace[data-console] .sectionTabs a {
-  min-block-size: var(--control-h);
+  min-inline-size: 44px;
+  min-block-size: max(44px, var(--control-h));
+  justify-content: center;
   padding: 8px 0 10px;
   font-weight: 400;
 }

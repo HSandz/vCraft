@@ -122,6 +122,8 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       const planned = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
         mode: 'farm_delivery',
         timeSlot: '04:00-07:00',
+        changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+        agreedAddress: 'Điểm giao thử tại Hà Nội',
         plannedQty: i + 1 === count ? part.quantity - first * i : first,
       });
       expect(planned.status).toBe(201);
@@ -153,6 +155,20 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     const code = totp(secret, Math.floor(ctx.clock.now().getTime() / 30000));
     expect((await actor.client.post('/api/auth/2fa/enable', { code })).body.verified).toBe(true);
     return secret;
+  }
+
+  // Cho phép chạy riêng từng ca sau SC-07, vẫn xác minh email trên một phiên mới.
+  async function verifyFinanceByEmail() {
+    const { body } = await finance.client.get('/api/auth/2fa');
+    if (!body.enabled) {
+      await enableFactor(finance);
+      await finance.client.login(finance.email, PASSWORD);
+    }
+    expect((await finance.client.post('/api/auth/2fa/email')).status).toBe(204);
+    const code = ctx.mail.at(-1).text.match(/\b\d{6}\b/)[0];
+    expect(
+      (await finance.client.post('/api/auth/2fa/verify', { code, method: 'email' })).body.verified,
+    ).toBe(true);
   }
 
   beforeAll(async () => {
@@ -187,6 +203,15 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
   it('SC-07: 30/70, webhook đồng thời, hai chuyến PoD, PDF, kiểm nhận và rút qua 2FA', async () => {
     const sale = await order();
     const part = sale.allocations[0];
+    const dashboard = async () => (await buyer.client.get('/api/my/buyer-dashboard')).body;
+    const work = async () => (await staff.get('/api/my/work')).body;
+    expect((await work()).allocations.items.some((a) => a.id === part.id)).toBe(false);
+    expect((await work()).operations).toContainEqual(
+      expect.objectContaining({ orderId: sale.id, state: 'waiting', action: 'deposit' }),
+    );
+    expect((await dashboard()).deposits).toContainEqual(
+      expect.objectContaining({ id: sale.id, amountVnd: '3000000' }),
+    );
     expect(await farm.client.post(`/api/allocations/${part.id}/start`)).toMatchObject({
       status: 409,
       body: { code: 'DEPOSIT_REQUIRED' },
@@ -240,22 +265,39 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     expect(received.find((n) => n.type === 'payment.settled')).toMatchObject({ link: buyerUrl });
     expect(received.some((n) => n.id === old.id)).toBe(false);
     await startAndPack(sale);
+    expect((await work()).allocations.items).toContainEqual(
+      expect.objectContaining({ id: part.id, status: 'packed' }),
+    );
+    expect((await dashboard()).payments).toContainEqual(
+      expect.objectContaining({ kind: 'wholesale', id: sale.id, amountVnd: '7000000' }),
+    );
     const planned = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
       mode: 'pickup',
       timeSlot: '08:00-11:00',
+      scheduledOn: day(ctx.clock),
       plannedQty: 400,
     });
     expect(await write(farm.client, `/api/shipments/${planned.body.id}/dispatch`)).toMatchObject({
       status: 409,
       body: { code: 'BALANCE_REQUIRED' },
     });
+    expect((await work()).operations).toContainEqual(
+      expect.objectContaining({ id: planned.body.id, state: 'waiting', action: 'balance' }),
+    );
     expect((await pay(sale.id, 'momo')).amountVnd).toBe('7000000');
+    expect((await dashboard()).payments.some((p) => p.id === sale.id)).toBe(false);
     const second = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
       mode: 'pickup',
       timeSlot: '14:00-17:00',
+      scheduledOn: day(ctx.clock),
       plannedQty: 600,
     });
     expect(second.status).toBe(201);
+    const assigned = await work();
+    expect(assigned.allocations.items.some((a) => a.id === part.id)).toBe(false);
+    expect(
+      assigned.operations.filter((j) => j.orderId === sale.id && j.action === 'ready'),
+    ).toHaveLength(2);
     expect((await handover(sale, planned.body.id)).allocationStatus).toBe('in_transit');
     expect((await handover(sale, second.body.id)).allocationStatus).toBe('delivered');
     expect((await farm.client.get('/api/my/wallet')).body.wallet).toMatchObject({
@@ -452,6 +494,15 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     );
     expect(draft.status).toBe(201);
     const claimPath = `/api/disputes/${draft.body.id}`;
+    const orderPart = async (client) =>
+      (await client.get(`/api/orders/${sale.id}`)).body.allocations.find(
+        (row) => row.id === part.id,
+      );
+    expect(await orderPart(farm.client)).toMatchObject({
+      disputeId: null,
+      disputeStatus: null,
+      disputeDueAt: null,
+    });
     expect(await write(buyer.client, claimPath + '/submit', { version: 1 })).toMatchObject({
       status: 422,
       body: { code: 'DISPUTE_EVIDENCE_REQUIRED' },
@@ -459,11 +510,30 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     const photo = await upload(buyer.client, 'dispute-buyer', draft.body.id);
     const submitted = await write(buyer.client, claimPath + '/submit', { version: 1 });
     expect(submitted.body.status).toBe('awaiting_vendor_response');
+    for (const { client } of [farm, buyer, coordinator, finance]) {
+      expect(await orderPart(client)).toMatchObject({
+        disputeId: draft.body.id,
+        disputeStatus: 'awaiting_vendor_response',
+        disputeDueAt: submitted.body.vendorResponseDueAt,
+      });
+    }
+    expect((await farm.client.get('/api/notifications')).body.items).toContainEqual(
+      expect.objectContaining({
+        type: 'dispute.opened',
+        link: `/quan-ly/khieu-nai/${draft.body.id}`,
+      }),
+    );
     const match = expect.objectContaining({
       id: draft.body.id,
       buyerName: expect.any(String),
       farmName: expect.any(String),
     });
+    expect(await orderPart(staff)).toMatchObject({
+      disputeId: null,
+      disputeStatus: 'awaiting_vendor_response',
+      disputeDueAt: submitted.body.vendorResponseDueAt,
+    });
+    expect((await staff.get(claimPath)).status).toBe(403);
     expect((await farm.client.get('/api/disputes?as=farm')).body).toContainEqual(match);
     expect((await farm.client.get('/api/disputes?as=buyer')).body).not.toContainEqual(match);
     expect((await buyer.client.get('/api/disputes?as=buyer')).body).toContainEqual(match);
@@ -477,6 +547,10 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       response: 'Thùng đã được kê ẩm và chụp trước khi gửi.',
     });
     expect(contested.body.status).toBe('under_mediation');
+    expect(await orderPart(buyer.client)).toMatchObject({
+      disputeStatus: 'under_mediation',
+      disputeDueAt: null,
+    });
     ctx.clock.set(new Date(ctx.clock.now().getTime() + 49 * HOURLY));
     await ctx.sweep();
     await relogin();
@@ -488,15 +562,16 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       note: 'Đối chiếu ảnh bàn giao và ảnh đối chứng.',
     });
     expect(verdict.body.status).toBe('resolved');
-    await finance.client.post('/api/auth/2fa/email');
-    const code = ctx.mail.at(-1).text.match(/\b\d{6}\b/)[0];
-    expect(
-      (await finance.client.post('/api/auth/2fa/verify', { code, method: 'email' })).body.verified,
-    ).toBe(true);
+    await verifyFinanceByEmail();
     expect(
       (await write(finance.client, claimPath + '/settle', { version: verdict.body.version })).body
         .status,
     ).toBe('closed');
+    expect(await orderPart(farm.client)).toMatchObject({
+      disputeId: draft.body.id,
+      disputeStatus: 'closed',
+      disputeDueAt: null,
+    });
     for (const [client, prefix] of [
       [buyer.client, '/khieu-nai/'],
       [farm.client, '/quan-ly/khieu-nai/'],
@@ -620,6 +695,8 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     const manifest = await write(coordinator.client, `/api/orders/${multi.id}/manifests`, {
       allocationIds: multi.allocations.map((part) => part.id),
       timeSlot: '04:00-07:00',
+      changeNote: 'Khách đã đồng ý đổi từ nhận tại vườn sang giao tận nơi.',
+      agreedAddress: 'Điểm giao thử tại Hà Nội',
       shipperId: shipper.id,
     });
     expect(manifest.status).toBe(201);
@@ -635,6 +712,20 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
         farmLng: expect.anything(),
       }),
     );
+    await handover(multi, manifestRows[0].id, shipper.client);
+    const waiting = async () =>
+      (await buyer.client.get('/api/my/buyer-dashboard')).body.wholesaleDeliveries.filter(
+        (row) => row.id === multi.id,
+      );
+    expect(await waiting()).toMatchObject([
+      { allocationId: manifestRows[0].allocationId, unitTotals: [{ unit: 'canh', quantity: 100 }] },
+    ]);
+    expect((await buyer.client.get('/api/orders/' + multi.id)).body.status).toBe('in_production');
+    await handover(multi, manifestRows[1].id, shipper.client);
+    const both = await waiting();
+    expect(both).toHaveLength(2);
+    expect(new Set(both.map((i) => i.allocationId)).size).toBe(2);
+    expect(Date.parse(both[0].dueAt)).toBeLessThanOrEqual(Date.parse(both[1].dueAt));
   });
   it('chuyển khoản có biên lai riêng tư chỉ được đối soát với phiên tài chính đã xác thực', async () => {
     const sale = await order({ quantity: 100, payUpfront: true });
@@ -648,11 +739,7 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       status: 403,
       body: { code: 'TWO_FACTOR_REQUIRED' },
     });
-    await finance.client.post('/api/auth/2fa/email');
-    const code = ctx.mail.at(-1).text.match(/\b\d{6}\b/)[0];
-    expect(
-      (await finance.client.post('/api/auth/2fa/verify', { code, method: 'email' })).body.verified,
-    ).toBe(true);
+    await verifyFinanceByEmail();
     expect(await write(finance.client, path)).toMatchObject({
       status: 422,
       body: { code: 'BANK_PROOF_REQUIRED' },

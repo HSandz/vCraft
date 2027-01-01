@@ -13,9 +13,15 @@ export interface CartItem {
   label: string;
   quantity: number;
   unit: string;
+  bundleSize: number | null;
   currentPrice: string | null;
   stockQty: number;
   batchAvailable: number | null;
+  batchStatus: string | null;
+  maxQuantity: number;
+  availabilityReason: string | null;
+  expectedHarvestOn: string | null;
+  saleEndsOn: string | null;
   available: boolean;
   isSampleBox: boolean;
   image: Media | null;
@@ -24,6 +30,10 @@ export interface Cart {
   revision: string;
   count: number;
   payableCount?: number;
+  needsReview: boolean;
+  deliveryOn: string;
+  cutoffHint: string;
+  afterCutoff: boolean;
   totalVnd: string;
   groups: {
     artisanId: string;
@@ -110,6 +120,9 @@ export interface RetailOrder {
   /** Mốc muộn nhất đã hẹn giao và việc đơn chưa giao đã trễ quá mốc đó 24 giờ; backend tính. */
   expectedDeliveryEnd: string;
   overdue: boolean;
+  batchRevoked: boolean;
+  reportedMissingAt: string | null;
+  missingAcknowledgedAt: string | null;
   titles?: string[];
   thumbnail?: string | null;
 }
@@ -121,8 +134,21 @@ export interface RetailDetail extends RetailOrder {
     id: string;
     isSample: boolean;
     batchCode: string | null;
+    batchStatus: string | null;
+    batchId: string | null;
+    expectedHarvestOn: string | null;
+    waitForHarvest: boolean;
+    unitPriceVnd: string;
+    reorderOffer: {
+      label: string;
+      price: string;
+      stockQty: number;
+      unit: string;
+      bundleSize: number | null;
+    } | null;
     titleSnapshot: string;
     unitSnapshot: string;
+    bundleSizeSnapshot: number | null;
     quantity: number;
     lineTotalVnd: string;
   }[];
@@ -132,6 +158,9 @@ export interface RetailDetail extends RetailOrder {
   paymentMethod: PaymentMethod;
   canCancel: boolean;
   canReportFailure: boolean;
+  canReportMissing: boolean;
+  waitForHarvest: boolean;
+  commissionBps: number;
   canConfirm: boolean;
   cancelReason: string | null;
   deliveryFailedReason: string | null;
@@ -139,6 +168,7 @@ export interface RetailDetail extends RetailOrder {
   refund: { amountVnd: string; createdAt: string; paidAt: string | null } | null;
   codFeeVnd: string | null;
   payment: RetailPayment | null;
+  paymentBlocked: boolean;
   reviewId: string | null;
   disputeId: string | null;
   inspectionEndsAt: string | null;
@@ -179,6 +209,8 @@ export const decideRetailDispute = (id: string, body: Record<string, unknown>) =
   apiFetch(`/api/retail-disputes/${id}/verdict`, json('POST', body));
 
 /** Nhà vườn ghi nhận bàn giao đơn bán lẻ bằng tên người nhận và mã 4 số của khách. */
+export const readRetailOrder = (orderId: string) =>
+  apiFetch<RetailDetail>('/api/retail-orders/' + orderId);
 export const deliverRetailOrder = (orderId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/retail-orders/${orderId}/deliver`, json('POST', body));
 

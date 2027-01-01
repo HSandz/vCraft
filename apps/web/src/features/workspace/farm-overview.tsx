@@ -205,6 +205,9 @@ function GardenLedgerHero({
       <div className={styles.lotsBand} aria-label="Phân bổ lô toàn vườn">
         <div className={styles.lotsHead}>
           <h3>Lô trong vườn</h3>
+          <Link to="/quan-ly/lo?trang-thai=available" className={styles.lotsScope}>
+            Lô còn bán
+          </Link>
           <Link to="/quan-ly/lo?xem=bang" className={styles.lotsScope}>
             {boardLoading
               ? 'Đang đếm toàn vườn…'
@@ -244,8 +247,13 @@ function GardenLedgerHero({
             </div>
             <ul className={styles.stageLegend}>
               {segments.map((segment) => (
-                <li key={segment.key} data-revoked={segment.revoked || undefined}>
+                <li
+                  key={segment.key}
+                  data-stage={segment.key}
+                  data-revoked={segment.revoked || undefined}
+                >
                   <Link to={segment.to}>
+                    <i aria-hidden="true" className={styles.stageSeg} data-stage={segment.key} />
                     <span>{segment.label}</span>
                     <strong>{segment.count.toLocaleString('vi-VN')}</strong>
                   </Link>

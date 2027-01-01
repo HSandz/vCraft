@@ -57,13 +57,13 @@ function criticalWrite(method: string, path: string): boolean {
     (method === 'POST' && path === '/api/quotation-requests') ||
     (method === 'PUT' && /^\/api\/quotation-requests\/[^/]+$/.test(path)) ||
     (method === 'POST' &&
-      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|reissue|disputes|cancel|delivery-failed)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod|tour-slots\/[^/]+\/(?:bookings|cancel)|tour-bookings\/[^/]+\/(?:cancel|check-in|report)|auth\/me\/anonymize)$/.test(
+      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|reissue|disputes|cancel|delivery-failed|report-missing)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod|tour-slots\/[^/]+\/(?:bookings|cancel)|tour-bookings\/[^/]+\/(?:cancel|check-in|report)|auth\/me\/(?:anonymize|contact-request))$/.test(
         path,
       )) ||
     (method === 'POST' &&
       /^\/api\/inbox(?:\/[^/]+\/(?:read|messages(?:\/[^/]+\/(?:edit|recall))?))?$/.test(path)) ||
     (method === 'POST' &&
-      /^\/api\/(?:quotation-requests\/[^/]+\/(?:send|accept-bid|accept-plan|accept-split|bids\/[^/]+\/revision)|my\/invitations\/[^/]+\/bids\/[^/]+\/revision\/respond|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(?:confirm-received|deliver|shipments)|admin\/plans\/[^/]+\/send|reviews|orders\/[^/]+\/(?:payments|cancel|manifests|invoices\/vat-request|allocations\/[^/]+\/(?:confirm|disputes))|shipments\/[^/]+\/(?:deliver|dispatch|fail|cancel)|disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/wallet\/payouts|admin\/payments\/[^/]+\/(?:verify|reject)|admin\/payouts\/[^/]+\/transition|admin\/refunds\/[^/]+\/complete|admin\/retail-orders\/[^/]+\/cancel|admin\/tour-bookings\/[^/]+\/resolve|admin\/allocations\/[^/]+\/close-short)$/.test(
+      /^\/api\/(?:quotation-requests\/[^/]+\/(?:send|accept-bid|accept-plan|accept-split|bids\/[^/]+\/revision)|my\/invitations\/[^/]+\/bids\/[^/]+\/revision\/respond|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(?:confirm-received|deliver|shipments)|admin\/plans\/[^/]+\/send|reviews|orders\/[^/]+\/(?:payments|cancel|manifests|invoices\/vat-request|allocations\/[^/]+\/(?:confirm|disputes))|shipments\/[^/]+\/(?:deliver|dispatch|fail|cancel)|disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/wallet\/payouts|admin\/payments\/[^/]+\/(?:verify|reject)|admin\/payouts\/[^/]+\/transition|admin\/refunds\/[^/]+\/complete|admin\/retail-orders\/[^/]+\/(?:cancel|acknowledge)|admin\/tour-bookings\/[^/]+\/resolve|admin\/allocations\/[^/]+\/close-short)$/.test(
         path,
       )) ||
     (method === 'PUT' && /^\/api\/my\/invitations\/[^/]+\/bid$/.test(path))

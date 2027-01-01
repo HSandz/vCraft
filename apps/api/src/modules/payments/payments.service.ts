@@ -22,7 +22,8 @@ import { MediaFile } from '../media/media.entity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RetailCheckoutGroup, RetailOrder } from '../retail/retail.entities.js';
-import { TourBooking } from '../tourism/tourism.entities.js';
+import { TourBooking, TourExperience, TourSlot } from '../tourism/tourism.entities.js';
+import { fitsVisit, hasSlotEnded } from '../tourism/tourism-rules.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { EscrowService } from './escrow.service.js';
 import {
@@ -38,6 +39,7 @@ import {
   type PaymentProvider,
 } from './gateways.js';
 import { insertIfAbsent } from './insert-if-absent.js';
+import { assertPaymentBatches, paymentBlocked } from './payment-batches.js';
 import { InvoicesService } from './invoices.service.js';
 import {
   EscrowLedgerEntry,
@@ -47,7 +49,7 @@ import {
   RefundAccount,
 } from './payments.entities.js';
 import { buyerPendingRefundCount, refundPayoutsByPayment, refundQuery } from './refunds.service.js';
-import { BANK_PROOF, REJECTED_PROOF } from './bank-receipts.js';
+import { BANK_PROOF, hasPendingReceipt, REJECTED_PROOF } from './bank-receipts.js';
 import {
   extractSepayCode,
   generateSepayCode,
@@ -211,6 +213,7 @@ export class PaymentsService {
     const due = ['awaiting_deposit', 'in_production', 'disputed'].includes(order.status)
       ? await this.due(manager, order)
       : null;
+    const blocked = !!due && due.amount > 0n && (await paymentBlocked(manager, { orderId }));
     const transactions = await manager.find(PaymentTransaction, {
       where: { orderId: order.id },
       order: { createdAt: 'DESC', id: 'ASC' },
@@ -232,12 +235,33 @@ export class PaymentsService {
       manager,
       transactions.filter((item) => item.provider === 'manual_bank' && item.status === 'initiated'),
     );
+    const answered = new Set(transactions.map((row) => row.intentId));
+    const reconciling = transactions.some(
+      (row) =>
+        row.type === due?.type &&
+        receipts.get(row.id)?.receipt === 'waiting' &&
+        !answered.has(row.id),
+    );
+    const now = this.clock.now();
+    const expired =
+      order.status === 'awaiting_deposit' && !!order.depositDueAt && order.depositDueAt <= now;
     const history = transactions.map((item) => ({
       ...item,
       status: refunded.has(item.id) ? ('refunded' as const) : item.status,
       refundedAt: refunded.get(item.id)?.paidAt ?? null,
       ...(receipts.get(item.id) ?? {}),
-      checkoutJson: sessionJson.get(item.id) ?? item.checkoutJson,
+      checkoutJson:
+        blocked ||
+        expired ||
+        reconciling ||
+        !due ||
+        item.type !== due.type ||
+        item.amountVnd !== due.amount.toString() ||
+        item.status !== 'initiated' ||
+        !item.expiresAt ||
+        item.expiresAt <= now
+          ? null
+          : (sessionJson.get(item.id) ?? item.checkoutJson),
     }));
     const documents = await manager.find(Invoice, {
       select: { id: true, type: true, invoiceNumber: true, amountVnd: true },
@@ -247,6 +271,9 @@ export class PaymentsService {
     const { deposit, balance } = wholesaleMilestones(BigInt(order.totalValue), order.depositBps);
     return {
       status: order.status,
+      serverNow: now,
+      paymentBlocked: blocked,
+      depositExpired: expired,
       depositBps: order.depositBps,
       depositDueAt: order.depositDueAt,
       totalVnd: String(order.totalValue),
@@ -311,6 +338,7 @@ export class PaymentsService {
     orderId: string,
     provider: Exclude<PaymentProvider, 'cod'>,
     ip = '127.0.0.1',
+    replacing?: Transaction,
   ) {
     let remoteMeta: {
       paymentTransactionId: string;
@@ -319,6 +347,9 @@ export class PaymentsService {
     } | null = null;
     const result = await this.withOrder(orderId, async (manager, order, request) => {
       if (request.buyerId !== user.id || !user.emailVerifiedAt) throw forbidden();
+      // Một mã cọc đang mở ở tab khác không được tự chuyển thành yêu cầu trả nốt.
+      if (replacing && (await this.settledIntent(manager, replacing.id)))
+        throw conflict('Giao dịch đã được đối soát.', 'PAYMENT_ALREADY_SETTLED');
       if (!['awaiting_deposit', 'in_production', 'disputed'].includes(order.status ?? ''))
         throw conflict('Đơn hàng chưa có khoản cần thanh toán.');
       const now = this.clock.now();
@@ -327,8 +358,24 @@ export class PaymentsService {
           ? order.depositDueAt!
           : new Date(now.getTime() + 30 * 60_000);
       if (expiry <= now) throw conflict('Đã hết hạn thanh toán.', 'PAYMENT_EXPIRED');
+      await assertPaymentBatches(manager, { orderId });
       const { type, amount } = await this.due(manager, order);
+      if (replacing && (replacing.type !== type || replacing.amountVnd !== amount.toString()))
+        throw conflict(
+          'Khoản cần thanh toán đã thay đổi. Kiểm tra lại chi tiết đơn trước khi tạo mã mới.',
+          'PAYMENT_AMOUNT_CHANGED',
+        );
       if (amount === 0n) throw conflict('Đơn hàng đã được thanh toán.');
+      if (await hasPendingReceipt(manager, order.id, type))
+        throw conflict(
+          'Biên lai của khoản này đang chờ đối soát. Vui lòng không chuyển thêm tiền.',
+          'RECEIPT_PENDING',
+        );
+      if (replacing?.expiresAt && replacing.expiresAt > now)
+        throw conflict(
+          'Yêu cầu thanh toán vẫn còn hạn, hãy dùng mã hiện tại.',
+          'PAYMENT_STILL_VALID',
+        );
       const reference = this.newReference(
         provider,
         () => `VBLOOM-${request.code}-${randomBytes(4).toString('hex').toUpperCase()}`,
@@ -623,7 +670,7 @@ export class PaymentsService {
           (bankEvent && past.amountVnd !== bankEvent.amountVnd)
         )
           throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
-        return { id: past.id, duplicate: true };
+        return { id: past.id, duplicate: true, refundPending: past.status === 'refund_pending' };
       }
     }
     const receipt = intent.provider === 'manual_bank';
@@ -640,7 +687,13 @@ export class PaymentsService {
     const settled = await this.settledIntent(manager, intent.id);
     if (settled) {
       if (bankEvent) return unmatched('Có thêm khoản tiền về cho mã đã đối soát.');
-      return { id: settled.id, duplicate: true };
+      // Khi tài chính duyệt lại, chỉ lệnh đầu tiên báo đã tạo khoản hoàn.
+      if (receipt) return { id: settled.id, duplicate: true };
+      return {
+        id: settled.id,
+        duplicate: true,
+        refundPending: settled.status === 'refund_pending',
+      };
     }
     if (
       intent.status !== 'initiated' ||
@@ -650,6 +703,10 @@ export class PaymentsService {
     ) {
       if (bankEvent || receipt) return unmatched('Tiền về sau hạn hoặc khi đơn đã kết thúc.');
       throw conflict('Giao dịch không còn có thể đối soát.', 'PAYMENT_EXPIRED');
+    }
+    if (await paymentBlocked(manager, { orderId: order.id }, true)) {
+      if (bankEvent || receipt) return unmatched('Tiền về khi lô trong đơn đang bị thu hồi.');
+      throw conflict('Tạm dừng thanh toán vì có lô bị thu hồi.', 'BATCH_REVOKED');
     }
     const due = await this.due(manager, order);
     if (
@@ -810,43 +867,109 @@ export class PaymentsService {
 
   /** Chỉ người mua của đơn, nhóm đơn bán lẻ hoặc vé tham quan gắn với giao dịch mới được thao tác. */
   private async assertIntentBuyer(user: AuthUser, intent: Transaction) {
-    let buyerId: string | undefined;
     if (intent.retailCheckoutGroupId) {
       const group = await this.database.manager.findOne(RetailCheckoutGroup, {
         select: { buyerId: true },
         where: { id: intent.retailCheckoutGroupId },
       });
-      buyerId = group?.buyerId;
-    } else if (intent.tourBookingId) {
-      const booking = await this.database.manager.findOne(TourBooking, {
-        select: { buyerId: true },
-        where: { id: intent.tourBookingId },
-      });
-      buyerId = booking?.buyerId;
-    } else {
-      const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId! });
-      const request = await this.database.manager.findOneByOrFail(QuotationRequest, {
-        id: order.requestId,
-      });
-      buyerId = request.buyerId;
+      if (group?.buyerId !== user.id) throw forbidden();
+      return { retailCheckoutGroupId: intent.retailCheckoutGroupId };
     }
-    if (buyerId !== user.id) throw forbidden();
+    if (intent.tourBookingId) {
+      const booking = await this.database.manager
+        .createQueryBuilder(TourBooking, 'b')
+        .innerJoin(TourSlot, 's', 's.id = b.slotId')
+        .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+        .select('b.buyerId', 'buyerId')
+        .addSelect('b.status', 'status')
+        .addSelect('b.paymentExpiresAt', 'paymentExpiresAt')
+        .addSelect('s.visitDate', 'visitDate')
+        .addSelect('s.startTime', 'startTime')
+        .addSelect('s.endTime', 'endTime')
+        .addSelect('e.durationMinutes', 'durationMinutes')
+        .where('b.id = :id', { id: intent.tourBookingId })
+        .getRawOne<
+          Pick<TourBooking, 'buyerId' | 'status' | 'paymentExpiresAt'> &
+            Pick<TourSlot, 'visitDate' | 'startTime' | 'endTime'> &
+            Pick<TourExperience, 'durationMinutes'>
+        >();
+      if (booking?.buyerId !== user.id) throw forbidden();
+      return { booking };
+    }
+    const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId! });
+    const request = await this.database.manager.findOneByOrFail(QuotationRequest, {
+      id: order.requestId,
+    });
+    if (request.buyerId !== user.id) throw forbidden();
+    return { order };
+  }
+
+  /** Mã có thể còn hạn nhưng đơn đã hủy, đổi giá, được trả bằng mã khác hoặc chuyển sang nhóm mới. */
+  private async paymentClosed(
+    intent: Transaction,
+    target: Awaited<ReturnType<PaymentsService['assertIntentBuyer']>>,
+  ) {
+    const manager = this.database.manager;
+    if (intent.status !== 'initiated') return true;
+    if (target.booking) {
+      const now = this.clock.now();
+      return (
+        target.booking.status !== 'pending_payment' ||
+        target.booking.paymentExpiresAt <= now ||
+        hasSlotEnded(target.booking.visitDate, target.booking.endTime, now) ||
+        !fitsVisit(target.booking, target.booking.durationMinutes)
+      );
+    }
+    if (target.order) {
+      if (!['awaiting_deposit', 'in_production', 'disputed'].includes(target.order.status ?? ''))
+        return true;
+      const due = await this.due(manager, target.order);
+      return due.type !== intent.type || due.amount !== BigInt(intent.amountVnd);
+    }
+    const orders = await manager.find(RetailOrder, {
+      select: { status: true },
+      where: { checkoutGroupId: target.retailCheckoutGroupId },
+    });
+    return !orders.length || orders.some((order) => order.status !== 'pending_payment');
   }
 
   /** Trạng thái một yêu cầu thanh toán để giao diện hỏi lại định kỳ (không đổi dữ liệu). */
   async status(user: AuthUser, id: string) {
     const intent = await this.transaction(this.database.manager, id);
-    await this.assertIntentBuyer(user, intent);
+    const target = await this.assertIntentBuyer(user, intent);
     const settled = await this.settledIntent(this.database.manager, id);
     const review = await refundQuery(this.database.manager)
       .andWhere('p.paymentRef = :ref', { ref: intent.paymentRef })
       .andWhere('rp.id IS NULL')
       .getExists();
     const expired = !intent.expiresAt || new Date(intent.expiresAt) <= this.clock.now();
+    const noLongerDue = !!settled || (await this.paymentClosed(intent, target));
+    // Webhook có thể chốt đúng mã giữa hai lần đọc giao dịch và số dư.
+    const matched =
+      settled ?? (noLongerDue ? await this.settledIntent(this.database.manager, id) : null);
+    const paid = matched?.status === 'settled';
+    const closed = !paid && noLongerDue;
+    const receiptPending =
+      !paid &&
+      !closed &&
+      !!intent.orderId &&
+      (await hasPendingReceipt(this.database.manager, intent.orderId, intent.type));
+    const blocked =
+      !paid &&
+      !closed &&
+      (intent.retailCheckoutGroupId
+        ? await paymentBlocked(this.database.manager, {
+            retailCheckoutGroupId: intent.retailCheckoutGroupId,
+          })
+        : !!intent.orderId &&
+          (await paymentBlocked(this.database.manager, { orderId: intent.orderId })));
     return {
       id,
-      status: settled ? 'paid' : expired ? 'expired' : 'pending',
-      reviewPending: review && !settled,
+      status: paid ? 'paid' : expired ? 'expired' : 'pending',
+      paymentBlocked: blocked,
+      paymentClosed: closed,
+      receiptPending,
+      reviewPending: review && !paid,
       expiresAt: intent.expiresAt,
     };
   }
@@ -900,8 +1023,10 @@ export class PaymentsService {
     const existing = await this.transaction(writeManager() ?? this.database.manager, id);
     await this.assertIntentBuyer(user, existing);
     if (existing.provider === 'cod') throw conflict('Đơn thu hộ không cần tạo yêu cầu thanh toán.');
+    if (existing.status !== 'initiated')
+      throw conflict('Chỉ tạo lại được từ yêu cầu thanh toán.', 'PAYMENT_ALREADY_SETTLED');
     if (existing.orderId) {
-      return this.initiate(user, existing.orderId, existing.provider, ip);
+      return this.initiate(user, existing.orderId, existing.provider, ip, existing);
     }
     let remoteMeta: {
       paymentTransactionId: string;
@@ -941,6 +1066,9 @@ export class PaymentsService {
             'ORDER_NOT_PAYABLE',
           );
         }
+        await assertPaymentBatches(manager, {
+          retailCheckoutGroupId: intent.retailCheckoutGroupId,
+        });
         const expiry = new Date(now.getTime() + 30 * 60_000);
         // `payment_transactions` là append-only và giới hạn 1 intent `initiated` mỗi `retailCheckoutGroupId`:
         // tạo nhóm thanh toán mới cho các đơn chưa trả để giữ lịch sử giao dịch cũ và vẫn phát sinh mã mới an toàn.

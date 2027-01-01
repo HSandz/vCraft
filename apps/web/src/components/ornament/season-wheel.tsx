@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import {
   arcPath,
   monthAngleDeg,
@@ -31,6 +31,7 @@ export function SeasonWheel({
   month,
   currentMonth,
   onChange,
+  children,
   label = 'Chọn tháng xem mùa hoa',
 }: {
   entries: SeasonWheelEntry[];
@@ -38,6 +39,7 @@ export function SeasonWheel({
   currentMonth?: number;
   onChange: (month: number) => void;
   label?: string;
+  children?: ReactNode;
 }) {
   const legendId = useId();
   const buttonsRef = useRef<(HTMLButtonElement | null)[]>([]);
@@ -136,8 +138,9 @@ export function SeasonWheel({
       </div>
 
       <div className={styles.wheelLegend}>
+        {children}
         <p id={legendId} className={styles.legendLead}>
-          Bấm một tháng trên vòng tròn hoặc dùng phím mũi tên để xoay kim qua mùa hoa cả năm.
+          Chọn tháng hoặc dùng phím mũi tên. Các vòng màu minh họa mùa của một số loài.
         </p>
         {visibleEntries.length > 0 && (
           <ul className={styles.legendList}>

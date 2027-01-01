@@ -29,6 +29,7 @@ const shortScenes = ['Lên đèn', 'Chợ đêm', 'Cắt hoa', 'Đóng bó'];
 
 export function HomePage() {
   useHeroHeader();
+  const role = useSession().data?.user?.role;
   const [scene, setScene] = useState(0);
   const animateSceneRef = useRef(false);
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
@@ -91,6 +92,11 @@ export function HomePage() {
                 Đặt trải nghiệm
               </ActionLink>
             </div>
+            {(!role || role === 'member') && (
+              <Link className={styles.quoteLink} to="/yeu-cau-bao-gia/tao">
+                Mua số lượng lớn? <strong>Gửi yêu cầu báo giá</strong>
+              </Link>
+            )}
           </div>
         </div>
         <div className={styles.sceneBar}>

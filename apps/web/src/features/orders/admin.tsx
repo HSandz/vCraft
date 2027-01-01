@@ -5,7 +5,7 @@ import { ORDER_ADMIN_ROLES } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { DataTable } from '../workspace/data-table';
-import { Command } from '../workspace/forms';
+import { Command, Control } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import type { AdminRetailOrder } from './api';
@@ -45,12 +45,20 @@ const retailStatuses: Record<string, string> = {
   cancelled: 'Đã hủy',
 };
 
+const retailIssues: Record<string, string> = {
+  missing: 'Báo chưa nhận hàng',
+  overdue: 'Đang giao quá hẹn',
+  suspended: 'Vườn tạm ngưng',
+  revoked: 'Lô bị thu hồi',
+};
 /** Đơn bán lẻ toàn làng: nhà vườn xử lý đơn, BQL tra cứu và điều phối được hủy đơn chưa giao xong. */
 function RetailOrderList() {
   const { params, setParams, page } = useListParams();
   const search = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
+  const issue = params.get('van-de') ?? '';
   const filter = new URLSearchParams({ page: String(page), pageSize: '20' });
+  if (issue) filter.set('issue', issue);
   if (status) filter.set('status', status);
   if (search) filter.set('q', search);
   const query = useWorkspaceQuery<Page<AdminRetailOrder>>(`/api/admin/retail-orders?${filter}`);
@@ -61,6 +69,9 @@ function RetailOrderList() {
     setParams(next);
   };
   const chips = [
+    ...(issue
+      ? [{ key: 'issue', label: retailIssues[issue] ?? issue, onRemove: without('van-de') }]
+      : []),
     ...(search ? [{ key: 'q', label: `Từ khóa: ${search}`, onRemove: without('tim') }] : []),
     ...(status
       ? [
@@ -86,10 +97,20 @@ function RetailOrderList() {
             const next = new URLSearchParams();
             const q = String(values.get('q') ?? '').trim();
             if (q) next.set('tim', q);
+            if (values.get('issue')) next.set('van-de', String(values.get('issue')));
             if (values.get('status')) next.set('trang-thai', String(values.get('status')));
             setParams(next, options);
           }}
-        />
+        >
+          <Control key={issue} name="issue" label="Cần xử lý" as="select" defaultValue={issue}>
+            <option value="">Tất cả đơn</option>
+            {Object.entries(retailIssues).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Control>
+        </ListFilters>
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
@@ -109,7 +130,16 @@ function RetailOrderList() {
                   nowrap: true,
                   cell: (order) => order.code,
                 },
-                { key: 'farm', header: 'Nhà vườn', cell: (order) => order.farmName },
+                {
+                  key: 'farm',
+                  header: 'Nhà vườn',
+                  cell: (order) => (
+                    <>
+                      {order.farmName}
+                      {order.suspended && <span className={styles.tableMeta}>Vườn tạm ngưng</span>}
+                    </>
+                  ),
+                },
                 { key: 'buyer', header: 'Người mua', cell: (order) => order.buyerName },
                 {
                   key: 'total',
@@ -135,6 +165,17 @@ function RetailOrderList() {
                   cell: (order) => (
                     <>
                       <StatusPill status={order.status} label={retailStatuses[order.status]} />
+                      {order.batchRevoked && (
+                        <span className={styles.tableMeta}>Lô bị thu hồi</span>
+                      )}
+                      {order.reportedMissingAt && order.status === 'in_transit' && (
+                        <span className={styles.tableMeta}>
+                          Báo chưa nhận lúc {dateTime(order.reportedMissingAt)} ·{' '}
+                          {order.missingAcknowledgedAt
+                            ? 'Đang xác minh từ ' + dateTime(order.missingAcknowledgedAt)
+                            : 'Chờ tiếp nhận'}
+                        </span>
+                      )}
                       {order.overdue && (
                         <>
                           {' '}
@@ -150,16 +191,26 @@ function RetailOrderList() {
                 items.some((order) => order.canCancel)
                   ? (order) =>
                       order.canCancel && (
-                        <Command
-                          key={order.version}
-                          endpoint={`/api/admin/retail-orders/${order.id}/cancel`}
-                          label="Hủy đơn"
-                          body={{ version: order.version }}
-                          reason="required"
-                          reasonField={{ key: 'reason', label: 'Lý do hủy', min: 5, max: 300 }}
-                          confirm={`Hủy đơn ${order.code} và không mở lại được. Tiền trả trước (nếu có) được đưa vào hàng chờ hoàn cho khách; nhà vườn không nhận tiền.`}
-                          danger
-                        />
+                        <>
+                          {order.canAcknowledge && (
+                            <Command
+                              endpoint={`/api/admin/retail-orders/${order.id}/acknowledge`}
+                              body={{ version: order.version }}
+                              label="Nhận xác minh"
+                              confirm={`Tiếp nhận báo chưa nhận đơn ${order.code}. Khách sẽ được thông báo. Đơn vẫn đang giao trong lúc kiểm tra.`}
+                            />
+                          )}
+                          <Command
+                            key={order.version}
+                            endpoint={`/api/admin/retail-orders/${order.id}/cancel`}
+                            label="Hủy đơn"
+                            body={{ version: order.version }}
+                            reason="required"
+                            reasonField={{ key: 'reason', label: 'Lý do hủy', min: 5, max: 300 }}
+                            confirm={`Hủy đơn ${order.code} và không mở lại được. Tiền trả trước (nếu có) được đưa vào hàng chờ hoàn cho khách; nhà vườn không nhận tiền.`}
+                            danger
+                          />
+                        </>
                       )
                   : undefined
               }

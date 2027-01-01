@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -10,9 +11,32 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { Trim } from '../../common/dto.js';
+import { IsDay, Trim } from '../../common/dto.js';
 import { deliveryTimeSlots, type DeliveryTimeSlot } from '../quotations/rfq-lines.dto.js';
 import { GATEWAY_PROVIDERS, type GatewayProvider } from '../payments/gateways.js';
+import { RETAIL_ORDER_STATUSES, type RetailOrderStatus } from './retail.entities.js';
+
+export const retailGroups = {
+  all: RETAIL_ORDER_STATUSES,
+  pending_payment: ['pending_payment'],
+  processing: ['confirmed', 'preparing', 'in_transit'],
+  delivered: ['delivered'],
+  completed: ['completed'],
+  closed: ['disputed', 'refunded', 'cancelled'],
+} as const satisfies Record<string, readonly RetailOrderStatus[]>;
+
+export class RetailListQuery {
+  @IsOptional()
+  @IsIn(Object.keys(retailGroups))
+  group?: keyof typeof retailGroups;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  page?: number;
+}
 
 export class CartItemDto {
   @IsUUID()
@@ -33,6 +57,7 @@ export class CartItemDto {
 }
 
 export class CheckoutDto {
+  @IsOptional() @IsDay() deliveryOn?: string;
   @IsString() @Length(1, 128) revision!: string;
   @IsString() @Length(1, 2000) addressSnapshot!: string;
   @IsUUID()

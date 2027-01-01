@@ -1,3 +1,4 @@
+import { BatchPicker } from '../traceability/batch-picker';
 import { detailFromList } from '../../lib/list-navigation';
 import {
   QuotedFlowers,
@@ -194,10 +195,15 @@ function Invitations() {
 function InvitationDetail({ id }: { id: string }) {
   const query = useWorkspaceQuery<Received>(`${invitationsPath}/${id}`);
   const back = useListBack(route);
+  const source = new URLSearchParams(useLocation().search);
+  const work =
+    query.data?.orderId && source.get('tu') === 'phan-viec'
+      ? detailFromList('/quan-ly/phan-viec', query.data.orderId, source.get('loc') ?? '')
+      : null;
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu nhận được'}
-      back={{ to: back, label: 'Danh sách yêu cầu' }}
+      back={work ? { to: work, label: 'Về phần việc' } : { to: back, label: 'Danh sách yêu cầu' }}
     >
       <QueryContent query={query}>
         {(request) => <InvitationContent request={request} />}
@@ -503,7 +509,10 @@ function MultiLineBidForm({ request }: { request: Received }) {
       const lineItems = (request.lineItems ?? []).flatMap((line) => {
         const maxQuantity = Number(values.get('quantity-' + line.id));
         const unitPrice = Number(values.get('price-' + line.id));
-        return maxQuantity || unitPrice ? [{ rfqLineItemId: line.id, maxQuantity, unitPrice }] : [];
+        const batchId = values.get('batch-' + line.id) || null;
+        return maxQuantity || unitPrice || batchId
+          ? [{ rfqLineItemId: line.id, maxQuantity, unitPrice, batchId }]
+          : [];
       });
       setSentLines(lineItems.map((item) => item.rfqLineItemId));
       return saveBid(request.id, {
@@ -523,7 +532,10 @@ function MultiLineBidForm({ request }: { request: Received }) {
   );
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      <p>Điền đơn giá và số lượng cho các dòng hoa vườn có thể cung ứng.</p>
+      <p>
+        Điền đơn giá và số lượng cho các dòng hoa vườn có thể cung ứng. Nếu chọn lô, vườn cam kết
+        giao đúng lô đó khi khách chốt đơn.
+      </p>
       {request.lineItems?.map((line) => {
         const quote = bid?.lineItems?.find((entry) => entry.rfqLineItemId === line.id);
         return (
@@ -548,6 +560,12 @@ function MultiLineBidForm({ request }: { request: Received }) {
               min={1}
               max={line.quantity}
               defaultValue={quote?.maxQuantity}
+            />
+            <BatchPicker
+              name={'batch-' + line.id}
+              title={line.title}
+              initial={quote?.batchId}
+              filter={{ categoryId: line.categoryId, unit: line.unit }}
             />
           </fieldset>
         );

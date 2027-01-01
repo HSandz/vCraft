@@ -18,6 +18,7 @@ import {
 import type { Request, Response } from 'express';
 import {
   IsEmail,
+  IsUUID,
   IsIn,
   IsInt,
   IsOptional,
@@ -155,6 +156,10 @@ export class AuthController {
 
 class AccountQuery {
   @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsOptional()
   @IsIn(['member'])
   role?: Role;
 
@@ -216,6 +221,7 @@ export class AccountsAdminController {
   @Get()
   list(@Query() query: AccountQuery) {
     return this.auth.listAccounts({
+      id: query.id,
       role: query.role,
       status: query.status,
       q: query.q,

@@ -9,6 +9,10 @@ export interface Trace {
   area: string | null;
   startDate: string;
   expectedHarvestOn: string | null;
+  saleEndsOn: string | null;
+  acceptsNewOrders: boolean;
+  deliveryOn: string;
+  cutoffHint: string;
   expectedQty: number | null;
   harvestedQty: number | null;
   reservedQty: number;

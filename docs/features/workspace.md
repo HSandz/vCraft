@@ -6,6 +6,18 @@
 
 Áp dụng cho toàn bộ khu vực đăng nhập (`/yeu-cau-bao-gia*`, `/don-hang*`, `/quan-ly*`, `/quan-tri*`, `/thong-bao`, `/tai-khoan`), nối trực tiếp với API và kiến trúc thiết kế [architecture.md](../architecture.md). Khung này thay các danh sách/bảng dùng mặc định trình duyệt bằng bộ thành phần dùng chung trong [ui.tsx](../../apps/web/src/components/ui.tsx), [chrome.tsx](../../apps/web/src/components/chrome.tsx) và [features/workspace](../../apps/web/src/features/workspace/layout.tsx).
 
+## Tìm việc theo đối tượng đang đến hạn
+
+Khi mở lâu trên **Tổng quan mua hàng**, khách thấy hạn cọc, hạn trả đơn lẻ và hạn giữ chỗ được cập nhật theo thời gian máy chủ. [Bộ tính khoảng chờ](../../apps/web/src/lib/deadline.ts) chọn mốc sắp đến gần nhất, tối đa một phút khi còn khoản có hạn hoặc biên lai chờ duyệt. Đơn đã hủy mà vẫn đang đối soát xuất hiện dưới **Đang đối soát biên lai**, kèm liên kết tới chứng từ. Khách không cần chuyển tiền lần nữa.
+
+Ở **Tổng quan mua hàng**, mở từng phần cần kiểm nhận để thấy tên vườn, số lượng thực giao theo đơn vị và thời hạn. Đơn nhiều hộ còn sản xuất vẫn có thể có một phần đang đếm giờ. [Nguồn việc của khách](../../apps/api/src/modules/retail/buyer-actions.ts) còn tập hợp cọc, tiền cần trả nốt, nhóm thanh toán đơn lẻ và vé còn giữ chỗ. Một lần trả cho nhiều vườn chỉ đếm một việc. Không mời trả lại khoản đã gửi biên lai chờ đối soát hoặc bị chặn do lô thu hồi. [Tổng quan](../../apps/web/src/features/workspace/buyer-dashboard.tsx) phân biệt lúc đang tải, tải lỗi và hết việc.
+
+Ở **Sổ vườn**, biểu đồ lô dùng chú giải riêng với màu và số lượng. Lô mới giao một phần còn sản lượng được phân biệt với lô đã xuất hết hoặc đóng. [Việc của vườn](../../apps/api/src/modules/orders/farm-operations.ts) xét đơn sỉ, đơn lẻ, chuyến và giờ đón. Đơn COD hoặc đã trả có thể cần chuẩn bị ngay. Các chuyến chờ khách trả đủ, chờ người giao khác hoặc chưa đến ngày không chiếm vị trí của việc cần xử lý ngay. Chọn **Cần giao** để mở tập việc tương ứng, dùng **Đang chờ** để tìm việc chưa đến ngày hoặc đang phụ thuộc bên khác.
+
+Việc sỉ lấy ngày cam kết của phần việc khi chưa có lịch. Khi đã hẹn, hệ thống dùng giờ kết thúc khung của từng chuyến. Với giao bù, mốc cần theo dõi là hạn trong phán quyết. API trả `dueKind` để [danh sách việc](../../apps/web/src/features/workspace/artisan-todo.tsx) đặt đúng nhãn. Lô thu hồi hay giao bù đã hết hạn cần điều phối xử lý. Ở [tuyến giao](logistics.md), người giao thấy riêng số điểm hẹn ngày tới ngay cả khi chưa có điểm nào cần giao hôm nay.
+
+Thử một đơn có hai vườn, một phần đã giao và một phần chờ tiền. Đối chiếu nút đi tiếp của từng bên với [kiểm thử khách](../../apps/web/src/features/workspace/buyer-work.test.ts), [ưu tiên của vườn](../../apps/web/src/features/workspace/farm-overview-model.test.ts) và [dữ liệu phần việc](../../tests/integration/artisan-work.test.mjs).
+
 ## Mục đích và cách sử dụng
 
 Bấm **vBloom** ở đầu trang, trong menu điện thoại hoặc ở chân trang công khai để về trang chủ. Trong khu làm việc, logo của Ban quản lý đưa về `/quan-tri`; trang công khai mở bằng “Xem trang công khai” trong menu tài khoản. [Thành phần Brand](../../apps/web/src/components/chrome.tsx) giữ tên liên kết cho trình đọc màn hình ngay cả khi thanh công cụ hẹp chỉ đủ chỗ cho hình hoặc chữ. Ở khu mua hàng trên điện thoại 390 px, thanh đầu trang giữ phần chữ để chừa chỗ cho các nút tài khoản.

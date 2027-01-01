@@ -116,8 +116,32 @@ export interface BatchLink {
   name: string;
   productName: string;
   allocatedQty?: number;
+  unit?: string;
+  status?: string;
+  tracked?: boolean;
+  availableQty?: number | null;
+  saleEndsOn?: string | null;
+  acceptsNewOrders?: boolean;
+}
+export interface DeliveryItem {
+  refId: string;
+  quantity: number;
+}
+export interface LineSource {
+  rfqLineItemId: string;
+  batchId: string;
 }
 export interface Allocation {
+  lineSources?: LineSource[] | null;
+  lineCategories?: Record<string, string>;
+  deliveredItems?: DeliveryItem[] | null;
+  shortRefundPreviewVnd?: string | null;
+  disputeId?: string | null;
+  disputeStatus?:
+    'awaiting_vendor_response' | 'under_mediation' | 'resolved' | 'replacement' | 'closed' | null;
+  disputeDueAt?: string | null;
+  replacementShipmentId?: string | null;
+  hasOpenShipment?: boolean;
   id: string;
   artisanId?: string;
   contractSnapshot?: {
@@ -127,6 +151,7 @@ export interface Allocation {
       unit: string;
       quantity: number;
       unitPriceVnd: string;
+      batchId?: string | null;
     }[];
   };
   artisan: Party | null;
@@ -142,7 +167,8 @@ export interface Allocation {
   deliveredQty: number | null;
   shortfallReason: string | null;
   /** Tiền hoàn cho số chưa giao khi BQL đã chốt giao thiếu; nhà vườn không nhận trường này. */
-  shortRefundVnd?: number;
+  shortRefundVnd?: number | null;
+  netAfterFeesVnd?: string;
   cancelReason: string | null;
   receivedAt: string | null;
   inspectionEndsAt?: string | null;
@@ -165,10 +191,20 @@ export interface AdminRetailOrder {
   version: number;
   expectedDeliveryEnd: string;
   overdue: boolean;
+  reportedMissingAt: string | null;
+  missingAcknowledgedAt: string | null;
+  suspended: boolean;
+  batchRevoked: boolean;
+  canAcknowledge: boolean;
   /** Người xem được hủy đơn này (điều phối, đơn chưa giao xong). */
   canCancel: boolean;
 }
 export interface OrderSummary {
+  units?: string[];
+  unitTotals?: { unit: string; quantity: number }[];
+  lateParts?: number;
+  workStatus?: string;
+  committedOn?: string | null;
   id: string;
   requestId: string;
   code: string;
@@ -187,6 +223,9 @@ export interface OrderSummary {
   awaitingBuyer?: boolean;
 }
 export interface OrderDetail {
+  canViewRequest?: boolean;
+  categoryId: string;
+  deliveryTimeSlot?: string | null;
   id: string;
   requestId: string;
   code: string;
@@ -220,6 +259,9 @@ export const submitAllocationUpdate = (
   mode: 'progress' | 'deliver',
   body: Record<string, unknown>,
 ) => apiFetch(`${endpoint}/${mode}`, json('POST', body));
+
+export const linkAllocationLines = (id: string, lineSources: LineSource[]) =>
+  apiFetch(`/api/allocations/${id}/batches`, json('PUT', { lineSources }));
 
 /** Liên kết các lô hoa công bố với một phần việc (thay toàn bộ danh sách đang có). */
 export const linkAllocationBatches = (

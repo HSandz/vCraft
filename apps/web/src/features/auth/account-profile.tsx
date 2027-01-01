@@ -1,3 +1,4 @@
+import { ContactRequest } from './contact-request';
 import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -532,7 +533,7 @@ export function NotificationPrefsPanel({
   );
 }
 
-export function PrivacyPanel() {
+export function PrivacyPanel({ member }: { member: boolean }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -583,6 +584,7 @@ export function PrivacyPanel() {
         >
           Tải dữ liệu cá nhân (JSON)
         </Button>
+        {member && <ContactRequest topic="privacy" />}
         <Button type="button" tone="dangerQuiet" onClick={() => setConfirmOpen(true)}>
           Yêu cầu ẩn danh tài khoản
         </Button>

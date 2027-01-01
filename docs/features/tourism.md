@@ -7,6 +7,18 @@
 - Đã triển khai backend tại `apps/api/src/modules/tourism/` và tích hợp với [thanh toán & ký quỹ](payments.md), [bản đồ làng nghề](village-map.md), [đánh giá](reviews.md) và tác vụ nền.
 - Đã triển khai giao diện tại `apps/web/src/features/tourism/` (trang chi tiết trải nghiệm `/trai-nghiem/:id`, ví vé `/ve-tham-quan`, chi tiết vé & thẻ QR `/ve-tham-quan/:code`, quản lý trải nghiệm & soát vé QR `/quan-ly/tham-quan`).
 
+## Giữ chỗ đúng giá và thời lượng
+
+Khách chọn suất, kiểm tra số người và tổng sau ưu đãi. Suất còn một chỗ mặc định một khách. [Trang đặt vé](../../apps/web/src/features/tourism/pages.tsx) gửi tổng đã xem ở `expectedTotalVnd`. [Dịch vụ tham quan](../../apps/api/src/modules/tourism/tourism.service.ts) khóa suất, kiểm tra số chỗ, thời gian và tính lại tiền. Giá đổi trả `409 TOUR_PRICE_CHANGED` để khách xem lại. Chưa tăng số người đã giữ ở bước lỗi.
+
+Vườn không thể tạo hoặc mở lại khung ngắn hơn dịch vụ, hay tăng thời lượng làm khung đang mở không còn đủ dài. Ví dụ dịch vụ 120 phút có thể mở 08:00–10:00. Ngừng nhận đặt khi đến giờ bắt đầu. Nếu giữ lúc 07:59, hạn trả là 08:14. Trả đúng hạn sau giờ bắt đầu vẫn được xác nhận khi suất còn hiệu lực. Hạn giữ tối đa 15 phút và không vượt giờ kết thúc. Các khung cũ quá ngắn bị loại khỏi danh sách nhận đặt.
+
+Nếu khách còn mở mã chuyển khoản của một suất cũ, [API trạng thái thanh toán](../../apps/api/src/modules/payments/payments.service.ts) kiểm tra cả giờ kết thúc và thời lượng dịch vụ. Khi khung đã hết hoặc quá ngắn, `paymentClosed` yêu cầu giao diện dừng mời chuyển tiền, kể cả khi thời gian ghi trên mã vẫn còn.
+
+[Khi tiền đến](../../apps/api/src/modules/tourism/tourism-settlement.service.ts), máy chủ khóa suất rồi vé, kiểm tra lại cả mốc hết giờ. Khoản đến muộn hoặc khung cũ không đủ thời lượng được ghi chờ đối soát hoàn, không cấp mã vào vườn. Trả chỗ đúng một lần cho vé đang chờ đã hết hiệu lực. Từ đúng giờ kết thúc, vé đã xác nhận cũng ngừng hiển thị mã, không soát được nữa. Vẫn có thể báo vườn không đón theo hạn 24 giờ.
+
+Hai phía thấy vé còn mở và tối đa 100 vé lịch sử gần nhất. Gom lượt đón theo mã suất để tách hai buổi cùng giờ. [Làm mới vé](../../apps/web/src/features/tourism/ticket-refresh.ts) theo khoảng thời gian máy chủ báo tới mốc kế tiếp, kể cả khi người dùng giữ nguyên trang. Thử mốc hết giờ, quá hạn, giá đổi, quyền xem mã và sự kiện lặp trong [kiểm thử bảo vệ vé](../../tests/integration/tour-protection.test.mjs).
+
 ## Mục đích và cách sử dụng
 
 - Nhà vườn đang hoạt động (`artisan`) tạo trải nghiệm (`photo_pass`, `self_cut`, `workshop`, `group_tour`), tải 1–5 ảnh bìa công khai, khai báo giá mỗi khách, ưu đãi nhóm và thời hạn hủy miễn phí (`freeCancelHours`), sau đó mở các khung giờ (`tour_slots`) theo ngày giờ Việt Nam (`Asia/Ho_Chi_Minh`).
@@ -16,8 +28,8 @@
 ## Luồng hoạt động đầu cuối
 
 1. Khách gửi `POST /api/tour-slots/:slotId/bookings` kèm `Idempotency-Key`.
-2. Backend khóa hàng `tour_slots` bằng khóa bi quan của TypeORM (`lock: { mode: 'pessimistic_write' }`, tương đương `SELECT ... FOR UPDATE`), kiểm tra `bookedGuests + guests <= maxGuests` (nếu thiếu chỗ trả `409 SLOT_FULL`), tính `BigInt` VND kèm chiết khấu nhóm nửa-làm-tròn lên, tăng `bookedGuests`, tạo `tour_bookings` ở trạng thái `pending_payment` (giữ chỗ 15 phút) và sinh giao dịch `payment_transactions`.
-3. Khi nhận webhook/sandbox thanh toán thành công, `TourismSettlementService.receive()` ghi `hold` vào `escrow_ledger`, cộng `farm_wallets.pendingEscrowVnd` và chuyển vé sang `confirmed`, mở thẻ QR vào cổng.
+2. Backend khóa hàng `tour_slots` bằng khóa bi quan của TypeORM (`lock: { mode: 'pessimistic_write' }`, tương đương `SELECT ... FOR UPDATE`), kiểm tra `bookedGuests + guests <= maxGuests` (nếu thiếu chỗ trả `409 SLOT_FULL`), tính `BigInt` VND kèm chiết khấu nhóm nửa-làm-tròn lên, tăng `bookedGuests`, tạo `tour_bookings` ở trạng thái `pending_payment` (giữ tối đa 15 phút, chậm nhất tới giờ kết thúc) và sinh giao dịch `payment_transactions`.
+3. Khi tiền đến đúng hạn và suất còn hợp lệ, `TourismSettlementService.receive()` ghi `hold` vào `escrow_ledger`, cộng `farm_wallets.pendingEscrowVnd` và chuyển vé sang `confirmed`, mở thẻ QR vào cổng.
 4. Nếu khách hủy trước `slotStart - freeCancelHours`, vé chuyển `cancelled`, hoàn lại `bookedGuests` vào suất và ghi `refund_buyer`/`refund_pending`.
 5. Tại cổng vườn, `POST /api/tour-bookings/:code/check-in` chuyển `confirmed -> checked_in`; quét lặp lại trả `409 ALREADY_CHECKED_IN`.
 6. Sau giờ kết thúc khung giờ (`Asia/Ho_Chi_Minh`), worker `TourismService.sweep()` giải ngân `checked_in -> completed` (trừ 5% hoa hồng sàn vào `farm_wallets.availableBalanceVnd`, mở đánh giá `"Tham quan vườn"`). Vé còn `confirmed` chưa bị tính không đến ngay, xem mục dưới.

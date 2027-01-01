@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsEmail,
   IsNumber,
   IsOptional,
@@ -12,6 +13,11 @@ import {
   Min,
 } from 'class-validator';
 import { EmptyToNull, Trim, VnPhone } from '../../common/dto.js';
+
+export class ContactRequestDto {
+  @IsIn(['privacy', 'suspended_farm'])
+  topic!: 'privacy' | 'suspended_farm';
+}
 
 export class ProfileDto {
   @Trim()

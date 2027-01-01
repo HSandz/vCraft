@@ -7,6 +7,7 @@ import { Icon } from '../../components/icons';
 import {
   ActionLink,
   Button,
+  ConfirmDialog,
   Chip,
   Empty,
   Field,
@@ -14,7 +15,7 @@ import {
   StatusPill,
   type PillTone,
 } from '../../components/ui';
-import { dateTime, unitName, vnDay } from '../../lib/format';
+import { date, dateTime, unitName, vnDay } from '../../lib/format';
 import { useMinWidth } from '../../lib/media-query';
 import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
@@ -29,7 +30,9 @@ import { DataTable } from '../workspace/data-table';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
-import { createManifest, createShipment, deliverShipment } from './api';
+import { changedDelivery, pendingLoad } from './planning';
+import { quantityLabel } from '../orders/amounts';
+import { createManifest, createShipment, deliverShipment, reconcileShipment } from './api';
 import { ShipperRouteMap } from './route-map';
 import {
   PAST_TRIPS_PAGE_PARAM,
@@ -75,20 +78,20 @@ const statusTone: Record<string, PillTone> = {
 };
 /** Chuyến còn phải làm đứng trước chuyến đã xong hoặc đã hủy. */
 const statusOrder: Record<string, number> = {
-  planned: 0,
-  in_transit: 1,
+  planned: 1,
+  in_transit: 0,
   delivered: 2,
   cancelled: 3,
 };
 const byProgress = (a: Shipment, b: Shipment) =>
   (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4) ||
   (b.deliveredAt ?? '').localeCompare(a.deliveredAt ?? '') ||
+  (a.scheduledOn ?? '').localeCompare(b.scheduledOn ?? '') ||
   a.timeSlot.localeCompare(b.timeSlot) ||
   a.orderCode.localeCompare(b.orderCode);
 
-/** Việc của hôm nay: chuyến còn phải làm và chuyến vừa bàn giao trong ngày. Còn lại là lịch sử. */
-function splitByDay(rows: Shipment[]) {
-  const today = vnDay(new Date());
+/** Giữ mọi chuyến còn mở, kể cả việc tồn và lịch sắp tới, cùng chuyến vừa giao trong ngày. */
+function splitByDay(rows: Shipment[], today: string) {
   const sorted = [...rows].sort(byProgress);
   const isToday = (row: Shipment) =>
     ['planned', 'in_transit'].includes(row.status) ||
@@ -97,7 +100,30 @@ function splitByDay(rows: Shipment[]) {
 }
 
 const quantityText = (item: Shipment) =>
-  `${item.plannedQty.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? 'đơn vị'}`;
+  item.items?.length
+    ? item.items
+        .map(
+          (i) =>
+            `${i.title ?? 'Hoa'} · ${i.quantity.toLocaleString('vi-VN')} ${unitName[i.unit ?? ''] ?? ''}`,
+        )
+        .join(' / ')
+    : `${item.plannedQty.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? 'đơn vị'}`;
+
+const tripDate = (item: Shipment, today = vnDay(new Date())) => {
+  if (!item.scheduledOn) return 'Chưa hẹn ngày';
+  return [
+    item.scheduledOn < today && ['planned', 'in_transit'].includes(item.status)
+      ? 'Quá hẹn'
+      : item.scheduledOn === today
+        ? 'Hôm nay'
+        : item.scheduledOn > today
+          ? 'Sắp tới'
+          : '',
+    date(item.scheduledOn),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
 
 /** Hạn giao bù chỉ còn ý nghĩa khi chuyến chưa bàn giao và chưa bị hủy. */
 const replacementDeadline = (item: Shipment) =>
@@ -137,6 +163,12 @@ function NortheastArrow() {
 
 interface Shipment {
   id: string;
+  scheduledOn: string | null;
+  changeNote: string | null;
+  allocationId: string;
+  items?: { refId: string; quantity: number; title?: string; unit?: string }[] | null;
+  awaitingBalance?: boolean;
+  blockedReason?: string | null;
   orderId: string;
   orderCode: string;
   farmName: string;
@@ -186,24 +218,120 @@ export function DeliveryPage() {
   );
 }
 
+interface TripFeed {
+  items: Shipment[];
+  historyTotal: number;
+  page: number;
+  pageSize: number;
+  today: string;
+}
+
 function DeliveryBoard() {
-  const query = useWorkspaceQuery<Shipment[]>('/api/my/shipments');
-  const user = useSession().data?.user;
-  const role = user?.role;
+  const [params, setParams] = useSearchParams();
+  const role = useSession().data?.user?.role;
+  const coordinator = Boolean(role && (COORDINATOR_ROLES as readonly string[]).includes(role));
+  const rawPage = Number(params.get(PAST_TRIPS_PAGE_PARAM));
+  const args = new URLSearchParams({
+    historyPage: String(Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1),
+  });
+  for (const [field, key] of [
+    ['chuyen', 'tripId'],
+    ['bang-ke', 'manifestCode'],
+    ['ngay', 'scheduledOn'],
+    ['trang-thai', 'status'],
+    ['nguoi-giao', 'assignedTo'],
+  ] as const) {
+    const value = params.get(field);
+    if (value) args.set(key, value);
+  }
+  const query = useWorkspaceQuery<TripFeed>('/api/my/shipments?' + args);
+  const staff = useWorkspaceQuery<{ id: string; fullName: string }[]>(
+    '/api/admin/shippers',
+    coordinator,
+  );
+  const change = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    next.delete(PAST_TRIPS_PAGE_PARAM);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+  };
   return (
     <Workspace title="Chuyến giao hàng">
+      <div className={workspace.row}>
+        <Control
+          name="scheduledOn"
+          type="date"
+          label="Ngày hẹn"
+          value={params.get('ngay') ?? ''}
+          onChange={(e) => change('ngay', e.target.value)}
+        />
+        {!coordinator && (
+          <Control
+            as="select"
+            name="status"
+            label="Trạng thái chuyến"
+            value={params.get('trang-thai') ?? ''}
+            onChange={(e) => change('trang-thai', e.target.value)}
+          >
+            <option value="">Tất cả</option>
+            {Object.entries(status).map(([key, label]) => (
+              <option value={key} key={key}>
+                {label}
+              </option>
+            ))}
+          </Control>
+        )}
+        {coordinator && (
+          <Control
+            as="select"
+            name="assignedTo"
+            label="Người giao"
+            value={params.get('nguoi-giao') ?? ''}
+            onChange={(e) => change('nguoi-giao', e.target.value)}
+          >
+            <option value="">Tất cả</option>
+            {staff.data?.map((person) => (
+              <option value={person.id} key={person.id}>
+                {person.fullName}
+              </option>
+            ))}
+          </Control>
+        )}
+        {params.size > 0 && (
+          <Button type="button" tone="quiet" onClick={() => setParams({})}>
+            Xem tất cả chuyến
+          </Button>
+        )}
+      </div>
       <QueryContent query={query}>
-        {(rows) =>
-          rows.length ? (
+        {(feed) =>
+          coordinator ? (
+            <>
+              <CoordinatorList rows={feed.items} />
+              {feed.historyTotal > feed.pageSize && (
+                <Pagination
+                  total={feed.historyTotal}
+                  size={feed.pageSize}
+                  page={feed.page}
+                  onPage={(page) => change(PAST_TRIPS_PAGE_PARAM, String(page))}
+                />
+              )}
+            </>
+          ) : feed.items.length ? (
             role === 'shipper' ? (
-              <ShipperBoard rows={rows} />
-            ) : role && (COORDINATOR_ROLES as readonly string[]).includes(role) ? (
-              <CoordinatorList rows={rows} />
+              <ShipperBoard feed={feed} />
             ) : (
-              <FarmTrips rows={rows} role={role} />
+              <FarmTrips feed={feed} role={role} />
             )
           ) : (
-            <Empty title="Chưa có chuyến được phân công">{null}</Empty>
+            <Empty
+              title={
+                params.size ? 'Không tìm thấy chuyến phù hợp' : 'Chưa có chuyến được phân công'
+              }
+            >
+              {params.size ? 'Kiểm tra bộ lọc hoặc mở tất cả chuyến.' : null}
+            </Empty>
           )
         }
       </QueryContent>
@@ -211,25 +339,37 @@ function DeliveryBoard() {
   );
 }
 
-/** Nhà vườn: chuyến hôm nay là thẻ thao tác, chuyến các ngày trước là bảng tra cứu dẫn về đúng phần việc. */
-function FarmTrips({ rows, role }: { rows: Shipment[]; role?: User['role'] }) {
-  const { today, past } = splitByDay(rows);
+function FarmTrips({ feed, role }: { feed: TripFeed; role?: User['role'] }) {
+  const { today, past } = splitByDay(feed.items, feed.today);
   return (
     <>
       {(today.length > 0 || !past.length) && (
         <section className={workspace.panel}>
           <h2>Danh sách chuyến</h2>
+          <p>
+            {today.filter((t) => t.status !== 'delivered').length} chuyến đang mở ·{' '}
+            {
+              today.filter(
+                (t) => t.status === 'planned' && t.scheduledOn && t.scheduledOn > feed.today,
+              ).length
+            }{' '}
+            hẹn ngày tới
+          </p>
           <ShipmentCards rows={today} role={role} rememberReturn />
         </section>
       )}
-      <PastTrips rows={past} orderHref={(item) => farmPastOrderHref(item.orderId)} rememberReturn />
+      <PastTrips
+        rows={past}
+        feed={feed}
+        orderHref={(item) => farmPastOrderHref(item.orderId)}
+        rememberReturn
+      />
     </>
   );
 }
 
 const PAST_RETURN_KEY = 'vbloom.logistics.past-return';
 const CURRENT_RETURN_KEY = 'vbloom.logistics.current-return';
-const PAST_PAGE_SIZE = 10;
 
 interface SavedPastReturn {
   tripId: string;
@@ -295,14 +435,16 @@ function writeSavedCurrentReturn(value: SavedCurrentReturn | null) {
 
 function PastTrips({
   rows,
+  feed,
   orderHref,
   rememberReturn = false,
 }: {
   rows: Shipment[];
+  feed: TripFeed;
   orderHref?: (item: Shipment) => string;
   rememberReturn?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -314,17 +456,8 @@ function PastTrips({
     rememberReturn && isReturning ? readSavedPastReturn() : null,
   );
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAST_PAGE_SIZE));
-  const rawPage = Number(params.get(PAST_TRIPS_PAGE_PARAM));
-  const savedIndex = savedReturn ? rows.findIndex((row) => row.id === savedReturn.tripId) : -1;
-  const requestedPage =
-    savedIndex >= 0
-      ? Math.floor(savedIndex / PAST_PAGE_SIZE) + 1
-      : Number.isSafeInteger(rawPage) && rawPage > 0
-        ? rawPage
-        : (savedReturn?.page ?? 1);
-  const current = Math.min(requestedPage, totalPages);
-  const visible = rows.slice((current - 1) * PAST_PAGE_SIZE, current * PAST_PAGE_SIZE);
+  const current = feed.page;
+  const visible = rows;
 
   useEffect(() => {
     if (!rememberReturn) return;
@@ -448,10 +581,10 @@ function PastTrips({
           },
         ]}
       />
-      {rows.length > PAST_PAGE_SIZE && (
+      {feed.historyTotal > feed.pageSize && (
         <Pagination
-          total={rows.length}
-          size={PAST_PAGE_SIZE}
+          total={feed.historyTotal}
+          size={feed.pageSize}
           page={current}
           onPage={setHistoryPage}
         />
@@ -460,24 +593,24 @@ function PastTrips({
   );
 }
 
-/** Người giao hàng: tuyến của hôm nay ở trên, các chuyến đã xong từ trước ở dưới. */
-function ShipperBoard({ rows }: { rows: Shipment[] }) {
-  const { today, past } = splitByDay(rows);
+/** Người giao hàng xem các điểm còn mở, sau đó có thể tra lịch sử những ngày trước. */
+function ShipperBoard({ feed }: { feed: TripFeed }) {
+  const { today, past } = splitByDay(feed.items, feed.today);
   return (
     <>
       {today.length > 0 ? (
-        <ShipperRunSheet stops={today} />
+        <ShipperRunSheet stops={today} today={feed.today} />
       ) : (
-        <Empty title="Hôm nay chưa có điểm giao">
+        <Empty title="Chưa có điểm giao cần xử lý">
           Chuyến mới sẽ hiện ở đây ngay khi được phân công.
         </Empty>
       )}
-      <PastTrips rows={past} />
+      <PastTrips rows={past} feed={feed} />
     </>
   );
 }
 
-function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
+function ShipperRunSheet({ stops, today }: { stops: Shipment[]; today: string }) {
   const wide = useMinWidth(1000);
   const [mobilePane, setMobilePane] = useState<'map' | 'list'>('list');
   const [requestedGroup, setRequestedGroup] = useState<StopGroup | null>(null);
@@ -496,12 +629,18 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
   // Giữ lớp ghim và ô thông tin đang mở khi chỉ đổi điểm chọn hay nhập mã bàn giao.
   const entries = useMemo(() => numberRouteStops(stops), [stops]);
   const counts = countStopStatuses(stops);
-  const copy = runSheetSummaryCopy(counts);
+  const upcoming = stops.filter(
+    (stop) => stop.status === 'planned' && stop.scheduledOn && stop.scheduledOn > today,
+  );
+  const copy = runSheetSummaryCopy(counts, upcoming.length);
   const activeGroup = resolveStopGroup(stops, requestedGroup);
   const selectedId = pickStopForGroup(stops, activeGroup, selectedStateId, drafts);
   const selectedEntry = entries.find((entry) => entry.stop.id === selectedId) ?? entries[0]!;
   const selectedStop = selectedEntry.stop;
-  const isFormOpen = openFormId === selectedStop.id && selectedStop.status === 'in_transit';
+  const isFormOpen =
+    !selectedStop.blockedReason &&
+    openFormId === selectedStop.id &&
+    selectedStop.status === 'in_transit';
   const companions = listCompanionStops(entries, selectedStop.id, activeGroup);
   const distinctGroups =
     Number(counts.inTransit > 0) + Number(counts.planned > 0) + Number(counts.delivered > 0);
@@ -650,7 +789,7 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
   );
   const mapVisible = wide || mobilePane === 'map';
   const groupSelector = distinctGroups > 1 && (
-    <div className={runSheetStyles.groupChips} role="group" aria-label="Nhóm điểm hôm nay">
+    <div className={runSheetStyles.groupChips} role="group" aria-label="Nhóm điểm giao">
       {counts.inTransit > 0 && (
         <Chip
           selected={activeGroup === 'in_transit'}
@@ -757,7 +896,7 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
                 <ShipmentStatus value={selectedStop.status} />
               </div>
               <span className={runSheetStyles.activeSlot}>
-                {formatSlotLabel(selectedStop.timeSlot)}
+                {tripDate(selectedStop, today)} · {formatSlotLabel(selectedStop.timeSlot)}
               </span>
             </div>
 
@@ -856,36 +995,46 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
 
             {actionable && (
               <div className={runSheetStyles.stopActions}>
-                {selectedStop.status === 'planned' && (
-                  <div className={runSheetStyles.primaryAction}>
-                    <Command
-                      primary
-                      endpoint={'/api/shipments/' + selectedStop.id + '/dispatch'}
-                      label="Nhận hàng và bắt đầu giao"
-                      after={() => setRequestedGroup('in_transit')}
-                    />
-                  </div>
-                )}
+                {selectedStop.blockedReason && <p role="alert">{selectedStop.blockedReason}</p>}
+                {!selectedStop.blockedReason &&
+                  selectedStop.status === 'planned' &&
+                  selectedStop.awaitingBalance && (
+                    <p role="status">Chờ khách thanh toán đủ trước khi nhận hoa.</p>
+                  )}
+                {!selectedStop.blockedReason &&
+                  selectedStop.status === 'planned' &&
+                  !selectedStop.awaitingBalance && (
+                    <div className={runSheetStyles.primaryAction}>
+                      <Command
+                        primary
+                        endpoint={'/api/shipments/' + selectedStop.id + '/dispatch'}
+                        label="Nhận hàng và bắt đầu giao"
+                        after={() => setRequestedGroup('in_transit')}
+                      />
+                    </div>
+                  )}
 
-                {selectedStop.status === 'in_transit' && !isFormOpen && (
-                  <>
-                    <button
-                      ref={openFormButtonRef}
-                      type="button"
-                      className={runSheetStyles.openSheetBtn}
-                      aria-expanded="false"
-                      onClick={() => openFormFor(selectedStop.id)}
-                    >
-                      <span>Mở phiếu bàn giao</span>
-                      <Icon name="arrowRight" />
-                    </button>
-                    {hasProofDraft(drafts[selectedStop.id]) && (
-                      <p className={runSheetStyles.draftNote} role="status">
-                        Đã lưu tạm thông tin đang nhập ở điểm này.
-                      </p>
-                    )}
-                  </>
-                )}
+                {!selectedStop.blockedReason &&
+                  selectedStop.status === 'in_transit' &&
+                  !isFormOpen && (
+                    <>
+                      <button
+                        ref={openFormButtonRef}
+                        type="button"
+                        className={runSheetStyles.openSheetBtn}
+                        aria-expanded="false"
+                        onClick={() => openFormFor(selectedStop.id)}
+                      >
+                        <span>Mở phiếu bàn giao</span>
+                        <Icon name="arrowRight" />
+                      </button>
+                      {hasProofDraft(drafts[selectedStop.id]) && (
+                        <p className={runSheetStyles.draftNote} role="status">
+                          Đã lưu tạm thông tin đang nhập ở điểm này.
+                        </p>
+                      )}
+                    </>
+                  )}
 
                 <div className={runSheetStyles.secondaryActions}>
                   {selectedStop.contactPhone && (
@@ -937,7 +1086,7 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
             >
               <div className={runSheetStyles.otherHead}>
                 <h2 id="shipper-other-stops-heading">
-                  {companions.mode === 'all' ? 'Cả tuyến hôm nay' : 'Các điểm khác'}
+                  {companions.mode === 'all' ? 'Cả tuyến giao hàng' : 'Các điểm khác'}
                 </h2>
                 {wide && activeGroup !== 'all' && counts.total > companions.items.length + 1 ? (
                   <button
@@ -1003,7 +1152,8 @@ function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
                             )}
                           </span>
                           <span className={runSheetStyles.otherMeta}>
-                            {formatSlotLabel(entry.stop.timeSlot)} · {shortStopPlace(entry.stop)}
+                            {tripDate(entry.stop, today)} · {formatSlotLabel(entry.stop.timeSlot)} ·{' '}
+                            {shortStopPlace(entry.stop)}
                           </span>
                         </span>
                         {isCurrent ? (
@@ -1069,13 +1219,16 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
         onClear={() => setParams({})}
         onFilter={(values, options) => {
           const next = String(values.get('status') ?? '');
-          setParams(next ? { 'trang-thai': next } : {}, options);
+          const search = new URLSearchParams(params);
+          search.delete(PAST_TRIPS_PAGE_PARAM);
+          if (next) search.set('trang-thai', next);
+          else search.delete('trang-thai');
+          setParams(search, options);
         }}
       />
       <DataTable
         key={selected}
         label="Danh sách chuyến giao"
-        pageSize={20}
         rows={shown}
         rowKey={(item) => item.id}
         rowHref={(item) => coordinatorOrderHref(item.orderId)}
@@ -1106,7 +1259,18 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
               </div>
             ),
           },
-          { key: 'slot', header: 'Khung giờ', nowrap: true, cell: (item) => item.timeSlot },
+          {
+            key: 'slot',
+            header: 'Khung giờ',
+            nowrap: true,
+            cell: (item) => (
+              <>
+                {tripDate(item)}
+                <br />
+                {item.timeSlot}
+              </>
+            ),
+          },
           { key: 'qty', header: 'Số lượng', numeric: true, cell: quantityText },
           {
             key: 'address',
@@ -1121,6 +1285,9 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
               <div>
                 <ShipmentStatus value={item.status} />
                 {item.otp && <span className={workspace.tableMeta}>Mã nhận hàng {item.otp}</span>}
+                {item.blockedReason && (
+                  <span className={workspace.tableMeta}>{item.blockedReason}</span>
+                )}
                 {item.deliveredAt && (
                   <span className={workspace.tableMeta}>
                     {item.recipientName}, {dateTime(item.deliveredAt)}
@@ -1135,15 +1302,15 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
   );
 }
 
-export function OrderShipments({ orderId }: { orderId: string }) {
+export function OrderShipments({ orderId, farm }: { orderId: string; farm?: boolean }) {
   const query = useWorkspaceQuery<Shipment[]>(`/api/orders/${orderId}/shipments`);
   return (
-    <section className={workspace.panel}>
+    <section className={workspace.panel} id="lich-giao">
       <h2>Lịch giao và ảnh bàn giao</h2>
       <QueryContent query={query}>
         {(rows) =>
           rows.length ? (
-            <ShipmentCards rows={rows} />
+            <ShipmentCards rows={rows} role={farm ? 'member' : undefined} />
           ) : (
             <Empty title="Chưa lập chuyến giao">{null}</Empty>
           )
@@ -1173,7 +1340,11 @@ function ShipmentCards({
     rememberReturn && isReturning ? readSavedCurrentReturn() : null,
   );
   const [selected, setSelected] = useState<string | null | undefined>(() =>
-    savedReturn ? savedReturn.expandedId : undefined,
+    savedReturn
+      ? savedReturn.expandedId
+      : location.hash.startsWith('#chuyen-')
+        ? location.hash.slice(8)
+        : undefined,
   );
   const actionable = rows.filter((row) => row.mode === 'pickup' || row.mode === 'farm_delivery');
   const initial =
@@ -1268,6 +1439,8 @@ function ShipmentCard({
   return (
     <article
       className={`${styles.card} ${shipmentStyles.card}`}
+      id={'chuyen-' + item.id}
+      tabIndex={-1}
       data-current-trip={rememberReturn ? item.id : undefined}
     >
       <header className={shipmentStyles.head}>
@@ -1313,7 +1486,7 @@ function ShipmentCard({
           onClick={toggle}
         >
           <span>
-            {item.timeSlot} · {quantityText(item)}
+            {tripDate(item)} · {item.timeSlot} · {quantityText(item)}
           </span>
           <span>{open ? 'Thu gọn' : 'Mở chuyến'}</span>
         </button>
@@ -1328,7 +1501,9 @@ function ShipmentCard({
                 label: 'Hình thức',
                 value: item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode],
               },
+              { label: 'Ngày hẹn', value: !toggle ? tripDate(item) : null },
               { label: 'Khung giờ', value: !toggle ? item.timeSlot : null },
+              { label: 'Đã thống nhất', value: item.changeNote, wide: true },
               { label: 'Số lượng', value: !toggle ? quantityText(item) : null },
               {
                 label: 'Địa điểm',
@@ -1351,14 +1526,25 @@ function ShipmentCard({
             </section>
           )}
         </div>
-        {canDeliver && item.status === 'planned' && (
-          <Command
-            primary
-            endpoint={`/api/shipments/${item.id}/dispatch`}
-            label="Nhận hàng và bắt đầu giao"
-          />
+        {item.blockedReason && <p role="alert">{item.blockedReason}</p>}
+        {!item.blockedReason && item.awaitingBalance && (
+          <p role="status">Chờ khách thanh toán đủ trước khi bàn giao.</p>
         )}
-        {canDeliver && item.status === 'in_transit' && <ProofForm item={item} />}
+        {canDeliver &&
+          !item.blockedReason &&
+          item.status === 'planned' &&
+          !item.awaitingBalance && (
+            <Command
+              primary
+              endpoint={`/api/shipments/${item.id}/dispatch`}
+              label={
+                item.mode === 'pickup' ? 'Sẵn sàng cho khách nhận' : 'Nhận hàng và bắt đầu giao'
+              }
+            />
+          )}
+        {canDeliver && !item.blockedReason && item.status === 'in_transit' && (
+          <ProofForm item={item} />
+        )}
         {(canDeliver || coordinator) && item.status === 'in_transit' && (
           <Disclosure summary="Có sự cố giao hàng">
             <p>Chỉ báo giao không thành công khi không thể bàn giao. Chuyến sẽ chờ giao lại.</p>
@@ -1391,6 +1577,10 @@ function ProofForm({
   onDraftChange?: (patch: Partial<ProofDraft>) => void;
   onDelivered?: () => void;
 }) {
+  const [confirmation, setConfirmation] = useState<{
+    form: HTMLFormElement;
+    data: FormData;
+  } | null>(null);
   const photoFieldId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const restoredRef = useRef(false);
@@ -1442,8 +1632,33 @@ function ProofForm({
     <form
       onInput={(event) => syncFormDraft(event.currentTarget)}
       onChange={(event) => syncFormDraft(event.currentTarget)}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setConfirmation({ form: event.currentTarget, data: new FormData(event.currentTarget) });
+      }}
     >
+      {confirmation && (
+        <ConfirmDialog
+          open
+          title="Xác nhận bàn giao"
+          confirmLabel="Ghi nhận đã giao"
+          busy={write.isPending}
+          onClose={() => setConfirmation(null)}
+          onConfirm={() => {
+            write.run(confirmation.form, confirmation.data);
+            setConfirmation(null);
+          }}
+        >
+          <p>
+            Đơn {item.orderCode} · {quantityText(item)} ·{' '}
+            {String(confirmation.data.get('recipientName'))}
+          </p>
+          <p>
+            Chỉ xác nhận khi khách đã nhận hoa. Ảnh và thông tin bàn giao được lưu làm bằng chứng.
+            Khi giao xong, khách có 48 giờ kiểm nhận.
+          </p>
+        </ConfirmDialog>
+      )}
       <Field name={photoFieldId} label="Ảnh bàn giao" hint="Tối đa 5 ảnh JPG, PNG hoặc WebP.">
         <FilePicker
           id={photoFieldId}
@@ -1496,68 +1711,455 @@ function ProofForm({
   );
 }
 
-function SlotControl({ errors }: { errors: Record<string, string[]> }) {
+function scheduleValues(form: FormData) {
+  return {
+    timeSlot: form.get('timeSlot'),
+    scheduledOn: form.get('scheduledOn'),
+    changeNote: form.get('changeNote') || undefined,
+    agreedAddress: form.get('agreedAddress') || undefined,
+  };
+}
+
+function ScheduleFields({
+  order,
+  mode,
+  committed,
+  errors,
+}: {
+  order: OrderDetail;
+  mode: string;
+  committed: string;
+  errors: Record<string, string[]>;
+}) {
+  const today = vnDay(new Date());
+  const [slot, setSlot] = useState(order.deliveryTimeSlot ?? '08:00-11:00');
+  const changed = changedDelivery(order, mode, slot);
   return (
-    <Control
-      name="timeSlot"
-      label="Khung giờ giao"
-      as="select"
-      defaultValue="08:00-11:00"
-      errors={errors}
-    >
-      {slots.map((slot) => (
-        <option key={slot}>{slot}</option>
-      ))}
-    </Control>
+    <>
+      <p>
+        Khách chọn {modes[order.receiveMethod] ?? 'giao tận nơi'}
+        {order.deliveryTimeSlot ? ' · ' + order.deliveryTimeSlot : ''}. Vườn hẹn {date(committed)}.
+      </p>
+      <div className={shipmentStyles.pair}>
+        <Control
+          type="date"
+          name="scheduledOn"
+          required
+          min={today}
+          defaultValue={committed < today ? today : committed}
+          label="Ngày hẹn giao"
+          errors={errors}
+        />
+        <Control
+          name="timeSlot"
+          label="Khung giờ giao"
+          as="select"
+          value={slot}
+          onChange={(e) => setSlot(e.target.value)}
+          errors={errors}
+        >
+          {slots.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </Control>
+      </div>
+      {changed && (
+        <Control
+          name="changeNote"
+          label="Thỏa thuận thay đổi với khách"
+          hint="Ghi cách nhận và giờ mới sau khi khách đã đồng ý. Khách sẽ thấy nội dung này."
+          as="textarea"
+          required
+          minLength={5}
+          maxLength={300}
+          errors={errors}
+        />
+      )}
+      {mode !== 'pickup' &&
+        (order.deliveryAddress ? (
+          <p>Giao đến {order.deliveryAddress}</p>
+        ) : (
+          <Control
+            name="agreedAddress"
+            label="Địa chỉ đã thống nhất"
+            minLength={8}
+            maxLength={300}
+            errors={errors}
+            required
+          />
+        ))}
+    </>
   );
 }
 
-export function DropForm({ part }: { part: Allocation }) {
+export function DropForm({
+  part,
+  order,
+  coordinator = false,
+}: {
+  part: Allocation;
+  order: OrderDetail;
+  coordinator?: boolean;
+}) {
+  const query = useWorkspaceQuery<Shipment[]>(`/api/orders/${order.id}/shipments`);
+  if (part.batches.some((b) => b.status === 'revoked'))
+    return <p role="alert">Tạm dừng xuất hàng do lô đã bị thu hồi.</p>;
+  return (
+    <QueryContent query={query}>
+      {(rows) => {
+        const trips = rows.filter((t) => t.allocationId === part.id);
+        const pending = pendingLoad(part, trips, order.unit);
+        const active = trips.filter((t) => ['planned', 'in_transit'].includes(t.status));
+        const outsourced = ['3pl', 'cooperative_cold_truck'].includes(order.receiveMethod);
+        return (
+          <>
+            {pending.ambiguous ? (
+              <>
+                <p role="alert">
+                  Cần điều phối đối chiếu chuyến cũ theo từng dòng trước khi tiếp tục.
+                </p>
+                {coordinator &&
+                  trips
+                    .filter(
+                      (t) =>
+                        !t.replacementDisputeId &&
+                        t.status !== 'cancelled' &&
+                        !t.items &&
+                        t.plannedQty < part.quantity,
+                    )
+                    .map((trip) => (
+                      <ReconcileTrip key={trip.id} trip={trip} sources={pending.items} />
+                    ))}
+              </>
+            ) : pending.items.length ? (
+              <ul className={shipmentStyles.planLines}>
+                {pending.items.map((line) => (
+                  <li key={line.refId}>
+                    <strong>
+                      {line.title} · {line.quantity} {line.unit}
+                    </strong>
+                    <span>
+                      Đã giao {line.sent} · Đã xếp {line.reserved} · Còn {line.remaining}{' '}
+                      {line.unit}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>
+                Đã giao {pending.delivered} · Đã xếp chuyến {pending.planned} · Còn{' '}
+                {pending.remaining} {unitName[order.unit]}
+              </p>
+            )}
+            {!coordinator &&
+              active.map((trip) => (
+                <p key={trip.id}>
+                  <ActionLink tone="secondary" to={`/giao-hang?chuyen=${trip.id}`}>
+                    Mở chuyến giao · {tripDate(trip)} · {trip.timeSlot}
+                  </ActionLink>
+                  {trip.blockedReason ? (
+                    <span> {trip.blockedReason}</span>
+                  ) : (
+                    trip.awaitingBalance && <span> Chờ khách trả phần còn lại.</span>
+                  )}
+                </p>
+              ))}
+            {!pending.ambiguous && pending.remaining > 0 && (
+              <>
+                {!coordinator && outsourced && (
+                  <p>
+                    Chờ điều phối phân công {modes[order.receiveMethod]?.toLowerCase()}. Chỉ tự giao
+                    sau khi thống nhất lại với khách.
+                  </p>
+                )}
+                <Disclosure
+                  summary={
+                    coordinator
+                      ? 'Phân công người giao'
+                      : !active.length
+                        ? 'Lập chuyến giao'
+                        : 'Lập chuyến tiếp theo'
+                  }
+                >
+                  <PlanTrip
+                    key={`${part.id}-${pending.remaining}`}
+                    part={part}
+                    order={order}
+                    coordinator={coordinator}
+                    pending={pending}
+                  />
+                </Disclosure>
+              </>
+            )}
+          </>
+        );
+      }}
+    </QueryContent>
+  );
+}
+
+function ReconcileTrip({
+  trip,
+  sources,
+}: {
+  trip: Shipment;
+  sources: ReturnType<typeof pendingLoad>['items'];
+}) {
+  const [draft, setDraft] = useState<{
+    items: { refId: string; quantity: number }[];
+    reason: string;
+  } | null>(null);
+  const [error, setError] = useState('');
+  const save = useWrite(
+    (data: NonNullable<typeof draft>) => reconcileShipment(trip.id, data.items, data.reason),
+    () => notify.success('Đã bổ sung chi tiết chuyến. Kiểm tra lại số còn phải giao.'),
+  );
+  return (
+    <Disclosure
+      summary={`Đối chiếu chuyến ${trip.id.slice(0, 8)} · ${tripDate(trip)} · ${trip.timeSlot}`}
+    >
+      <p>
+        {status[trip.status]}
+        {trip.deliveredAt ? ' · ' + dateTime(trip.deliveredAt) : ''}. Đối chiếu với chứng từ và các
+        bên. Tổng đã ghi trên chuyến là {trip.plannedQty}.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const values = new FormData(e.currentTarget);
+          const items = sources
+            .map((source) => ({
+              refId: source.refId,
+              quantity: Number(values.get(source.refId)),
+            }))
+            .filter((i) => i.quantity > 0);
+          if (items.reduce((n, i) => n + i.quantity, 0) !== trip.plannedQty) {
+            setError(`Tổng theo dòng phải bằng ${trip.plannedQty} như chứng từ chuyến.`);
+            return;
+          }
+          setError('');
+          setDraft({ items, reason: String(values.get('reason') ?? '').trim() });
+        }}
+      >
+        {sources
+          .filter((s) => s.remaining > 0)
+          .map((source) => (
+            <Control
+              key={source.refId}
+              name={source.refId}
+              label={`${source.title} (${source.unit})`}
+              type="number"
+              min={0}
+              max={Math.min(source.remaining, trip.plannedQty)}
+              required
+            />
+          ))}
+        <Control
+          as="textarea"
+          name="reason"
+          label="Căn cứ đối chiếu"
+          minLength={5}
+          maxLength={300}
+          errors={save.fields}
+          required
+        />
+        {error && <p role="alert">{error}</p>}
+        <Feedback error={save.error} />
+        <Button busy={save.isPending}>Xem lại số lượng</Button>
+        {draft && (
+          <ConfirmDialog
+            open
+            title="Bổ sung chi tiết chuyến cũ"
+            confirmLabel="Lưu đối chiếu"
+            busy={save.isPending}
+            onClose={() => setDraft(null)}
+            onConfirm={() => {
+              save.mutate(draft);
+              setDraft(null);
+            }}
+          >
+            {sources.map((s) => (
+              <p key={s.refId}>
+                {s.title} · {draft.items.find((i) => i.refId === s.refId)?.quantity ?? 0} {s.unit}
+              </p>
+            ))}
+            <p>{draft.reason}</p>
+            <p>
+              Chỉ lưu một lần. Các bên sẽ nhận thông báo để kiểm tra. Chưa chốt giao thiếu hoặc hoàn
+              tiền ở bước này.
+            </p>
+          </ConfirmDialog>
+        )}
+      </form>
+    </Disclosure>
+  );
+}
+
+/** Luồng trực tiếp dùng cùng biểu mẫu lịch và cùng endpoint với giao nhiều đợt. */
+export function SingleDropForm({ order, part }: { order: OrderDetail; part: Allocation }) {
+  const pending = pendingLoad(part, [], order.unit);
+  return (
+    <Disclosure
+      summary={
+        order.receiveMethod === 'pickup'
+          ? 'Chuẩn bị cho khách nhận một lần'
+          : 'Chuẩn bị giao một chuyến'
+      }
+    >
+      <PlanTrip order={order} part={part} coordinator={false} pending={pending} single />
+    </Disclosure>
+  );
+}
+
+function PlanTrip({
+  part,
+  order,
+  coordinator,
+  pending,
+  single = false,
+}: {
+  part: Allocation;
+  order: OrderDetail;
+  coordinator: boolean;
+  pending: ReturnType<typeof pendingLoad>;
+  single?: boolean;
+}) {
+  const [mode, setMode] = useState(
+    coordinator ? '3pl' : order.receiveMethod === 'pickup' ? 'pickup' : 'farm_delivery',
+  );
+  const shippers = useWorkspaceQuery<{ id: string; fullName: string }[]>(
+    '/api/admin/shippers',
+    coordinator,
+  );
+  const sources = pending.items.filter((item) => item.remaining > 0);
   const write = useWrite(
-    (values: FormData) =>
-      createShipment(part.id, {
-        timeSlot: values.get('timeSlot'),
-        mode: values.get('mode'),
-        plannedQty: Number(values.get('plannedQty')),
-      }),
+    (form: FormData) => {
+      const items = single
+        ? []
+        : sources
+            .map((s) => ({ refId: s.refId, quantity: Number(form.get('qty-' + s.refId)) }))
+            .filter((i) => i.quantity > 0);
+      const plannedQty = single
+        ? part.quantity
+        : sources.length
+          ? items.reduce((n, i) => n + i.quantity, 0)
+          : Number(form.get('plannedQty'));
+      if (!plannedQty) throw new Error('Nhập số lượng cần giao ở ít nhất một dòng.');
+      return createShipment(part.id, {
+        mode,
+        packBeforePlanning: single || undefined,
+        plannedQty,
+        ...scheduleValues(form),
+        items: items.length ? items : undefined,
+        shipperId: form.get('shipperId') || undefined,
+      });
+    },
     () => notify.success('Đã lập chuyến giao'),
   );
   return (
-    <Disclosure summary="Lập chuyến giao">
-      <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-        <Control name="mode" label="Hình thức giao" as="select" errors={write.fields}>
+    <form onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
+      {coordinator ? (
+        <QueryContent query={shippers}>
+          {(rows) => (
+            <Control
+              as="select"
+              name="shipperId"
+              label="Người giao hàng"
+              errors={write.fields}
+              required
+            >
+              <option value="">Chọn người giao</option>
+              {rows.map((person) => (
+                <option value={person.id} key={person.id}>
+                  {person.fullName}
+                </option>
+              ))}
+            </Control>
+          )}
+        </QueryContent>
+      ) : (
+        <Control
+          name="mode"
+          label="Hình thức giao"
+          as="select"
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+          errors={write.fields}
+        >
           <option value="farm_delivery">Nhà vườn giao</option>
           <option value="pickup">Khách nhận tại vườn</option>
         </Control>
-        <SlotControl errors={write.fields} />
+      )}
+      <ScheduleFields
+        order={order}
+        mode={mode}
+        committed={part.committedOn}
+        errors={write.fields}
+      />
+      {single ? (
+        <>
+          <p>
+            <strong>Bàn giao toàn bộ phần hàng</strong>
+          </p>
+          {sources.length ? (
+            <ul className={shipmentStyles.planLines}>
+              {sources.map((s) => (
+                <li key={s.refId}>
+                  {s.title} · {s.remaining.toLocaleString('vi-VN')} {s.unit}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              {part.quantity.toLocaleString('vi-VN')} {unitName[order.unit]}
+            </p>
+          )}
+          <p>
+            Lưu sẽ xác nhận đóng gói và báo lịch cho khách. Chỉ bàn giao khi khách đã thanh toán đủ.
+          </p>
+        </>
+      ) : sources.length ? (
+        sources.map((s) => (
+          <Control
+            key={s.refId}
+            name={'qty-' + s.refId}
+            label={`${s.title} (${s.unit})`}
+            type="number"
+            min={sources.length === 1 ? 1 : 0}
+            max={s.remaining}
+            defaultValue={s.remaining}
+            required
+          />
+        ))
+      ) : (
         <Control
           name="plannedQty"
           label="Số lượng chuyến giao"
           type="number"
           min={1}
-          max={part.quantity}
-          defaultValue={part.quantity}
+          max={pending.remaining}
+          defaultValue={pending.remaining}
           errors={write.fields}
           required
         />
-        <Feedback error={write.error} />
-        <div className={styles.row}>
-          <Button busy={write.isPending} disabled={write.isPending}>
-            Lưu chuyến giao
-          </Button>
-          <ActionLink tone="quiet" to="/giao-hang">
-            Mở chuyến giao
-          </ActionLink>
-        </div>
-      </form>
-    </Disclosure>
+      )}
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={coordinator && !shippers.data?.length}>
+        {single ? 'Đóng gói và lập chuyến' : 'Lưu chuyến giao'}
+      </Button>
+    </form>
   );
 }
 
 export function ManifestForm({ order }: { order: OrderDetail }) {
   const user = useSession().data?.user;
   const enabled = !!user && (COORDINATOR_ROLES as readonly string[]).includes(user.role);
-  const eligible = order.allocations.filter((part) => part.status === 'packed');
+  const eligible = order.allocations.filter(
+    (part) =>
+      part.status === 'packed' &&
+      !part.hasOpenShipment &&
+      !part.batches.some((b) => b.status === 'revoked'),
+  );
   const shippers = useWorkspaceQuery<{ id: string; fullName: string }[]>(
     '/api/admin/shippers',
     enabled && eligible.length > 0,
@@ -1565,7 +2167,7 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
   const write = useWrite(
     (values: FormData) =>
       createManifest(order.id, {
-        timeSlot: values.get('timeSlot'),
+        ...scheduleValues(values),
         shipperId: values.get('shipperId'),
         allocationIds: values.getAll('allocationIds'),
       }),
@@ -1583,11 +2185,16 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
               {eligible.map((part) => (
                 <label key={part.id} className={styles.row}>
                   <input type="checkbox" name="allocationIds" value={part.id} />
-                  {part.artisan?.name} · {part.quantity.toLocaleString('vi-VN')}
+                  {part.artisan?.name} · {quantityLabel([part], order.unit)}
                 </label>
               ))}
             </fieldset>
-            <SlotControl errors={write.fields} />
+            <ScheduleFields
+              order={order}
+              mode="cooperative_cold_truck"
+              committed={eligible.map((p) => p.committedOn).sort()[0]!}
+              errors={write.fields}
+            />
             <Control
               name="shipperId"
               label="Người giao hàng"

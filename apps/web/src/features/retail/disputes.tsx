@@ -3,7 +3,7 @@ import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams, useLocation } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { ClaimDecision, ClaimSections } from '../disputes/claim-sections';
@@ -242,7 +242,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   );
   const [partial, setPartial] = useState(false);
   const hasForm =
-    staffOnly ||
     (user.role === 'member' && claim.status === 'draft') ||
     (vendor && claim.status === 'awaiting_vendor_response') ||
     (coordinate && claim.status === 'under_mediation') ||
@@ -305,7 +304,10 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 : undefined
             }
             action={action}
-          />
+          >
+            {staffOnly &&
+              'Chỉ chủ nhà vườn được phản hồi khiếu nại này. Hãy báo chủ vườn trước hạn.'}
+          </PageStatusHeader>
           <ClaimDecision
             panel={styles.panel}
             heading="Quyết định của ban điều phối"
@@ -371,11 +373,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 Gửi khiếu nại
               </Button>
             </form>
-          )}
-          {staffOnly && (
-            <Notice tone="info">
-              Chỉ chủ nhà vườn được phản hồi khiếu nại này. Hãy báo chủ vườn trước hạn.
-            </Notice>
           )}
           {vendor && claim.status === 'awaiting_vendor_response' && (
             <VendorResponse claim={claim} />

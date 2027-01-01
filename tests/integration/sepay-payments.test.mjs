@@ -197,6 +197,18 @@ describe('Thanh toán SePay: webhook, đối soát và trạng thái', () => {
 
   it('đối soát cọc đơn sỉ, idempotent theo id giao dịch và chặn người khác xem trạng thái', async () => {
     const { orderId, intent } = await wholesaleDeposit();
+    const another = await write(buyer.client, `/api/orders/${orderId}/payments`, {
+      provider: 'sepay',
+    });
+    expect(another.status).toBe(201);
+    expect(another.body.id).not.toBe(intent.id);
+    const recreate = (id) => write(buyer.client, `/api/payments/${id}/recreate`, {});
+    expect(await recreate(intent.id)).toMatchObject({
+      status: 409,
+      body: { code: 'PAYMENT_STILL_VALID' },
+    });
+    const otherStatus = () => buyer.client.get(`/api/payments/${another.body.id}/status`);
+    expect((await otherStatus()).body).toMatchObject({ status: 'pending', paymentClosed: false });
     expect((await buyer.client.get(`/api/payments/${intent.id}/status`)).body.status).toBe(
       'pending',
     );
@@ -226,6 +238,31 @@ describe('Thanh toán SePay: webhook, đối soát và trạng thái', () => {
       String(pendingBefore + 3000000n),
     );
     expect((await buyer.client.get(`/api/payments/${intent.id}/status`)).body.status).toBe('paid');
+    expect((await otherStatus()).body).toMatchObject({
+      paymentClosed: true,
+      paymentBlocked: false,
+    });
+    expect(await recreate(intent.id)).toMatchObject({
+      status: 409,
+      body: { code: 'PAYMENT_ALREADY_SETTLED' },
+    });
+    expect(await recreate(another.body.id)).toMatchObject({
+      status: 409,
+      body: { code: 'PAYMENT_AMOUNT_CHANGED' },
+    });
+    const panel = async () => (await buyer.client.get(`/api/orders/${orderId}/payments`)).body;
+    expect((await panel()).history.filter((entry) => entry.type === 'balance')).toHaveLength(0);
+    const balance = await write(buyer.client, `/api/orders/${orderId}/payments`, {
+      provider: 'sepay',
+    });
+    expect(balance).toMatchObject({ status: 201, body: { type: 'balance', amountVnd: '7000000' } });
+    ctx.clock.advance(31 * 60_000);
+    const renewed = await recreate(balance.body.id);
+    expect(renewed).toMatchObject({
+      status: 201,
+      body: { type: 'balance', amountVnd: '7000000' },
+    });
+    expect(renewed.body.id).not.toBe(balance.body.id);
     expect((await other.client.get(`/api/payments/${intent.id}/status`)).status).toBe(403);
     // Chuyển thêm lần nữa cho cùng mã: ghi nhận chờ hoàn thay vì cộng ký quỹ lần hai.
     const extra = await hook(transfer(intent.paymentRef, intent.amountVnd));

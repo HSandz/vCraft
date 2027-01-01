@@ -75,10 +75,11 @@ export async function seedRecoveryCases(app: INestApplication, clock: FixedClock
       return day;
     };
     const paidVisit = async (buyer: AuthUser, visitDate: string) => {
+      const endMinutes = 9 * 60 + experience.durationMinutes;
       const slot = await tourism.createSlot(owner, experience.id, {
         visitDate,
         startTime: '09:00',
-        endTime: '11:00',
+        endTime: `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`,
         maxGuests: 12,
       });
       const { booking, payment } = await tourism.book(

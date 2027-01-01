@@ -1206,7 +1206,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await maybeShot(page, 'notif-shortfall');
       await noticeLink.click();
       await expect(page).toHaveURL(`/don-hang/${shortOrder.id}`);
-      await expect(page.locator('main')).toContainText('600/1.000 cành');
+      await expect(page.locator('main')).toContainText('600 cành / 1.000 cành');
       await expect(page.locator('main')).toContainText('400 cành');
       await noHorizontalOverflow(page);
     } finally {

@@ -8,6 +8,14 @@ Các đoạn lịch sử bên dưới viết khi nhà vườn còn là một lo�
 
 <a id="mo-nha-vuon"></a>
 
+## Sửa hồ sơ và liên hệ khi vườn bị tạm ngưng
+
+Hồ sơ bị từ chối đặt lý do cạnh lối sửa thông tin và ảnh. Lưu các thay đổi cần thiết rồi nộp lại. [Trang quản lý](../../apps/web/src/features/artisans/manage.tsx) tách việc bổ sung hồ sơ khỏi việc gửi duyệt. [Màn xét duyệt](../../apps/web/src/features/artisans/admin.tsx) làm nổi giá trị đã thay đổi khi so với bản hiện hành.
+
+Khi hồ sơ vườn bị tạm ngưng, chủ vườn còn tài khoản hoạt động có thể [nhờ BQL liên hệ](auth.md#đọc-nội-dung-đồng-ý-và-yêu-cầu-liên-hệ). BQL mở đúng hồ sơ từ thông báo và xem tình trạng đơn còn mở. Việc liên hệ không thay đổi trạng thái giao dịch. Tạm ngưng vườn và khóa tài khoản thành viên là hai trạng thái khác nhau.
+
+Từ danh bạ, chọn tháng và loại hoa rồi mở bản đồ. [Bộ lọc vườn](../../apps/api/src/modules/artisans/garden-filters.ts) tìm sản phẩm công khai thỏa cả hai điều kiện. Khi không có tháng, loại hoa lọc theo loại chính của vườn. [Kiểm thử mùa](../../tests/integration/home-season.test.mjs) kiểm tra cả sản phẩm ẩn và nháp.
+
 ## Mở nhà vườn (thành viên → chủ nhà vườn)
 
 **Cách dùng.** Thành viên đã đăng nhập bấm "Mở nhà vườn" ở header (chỉ hiện khi chưa có nhà vườn) hoặc vào `/mo-nha-vuon`. Trang [apply.tsx](../../apps/web/src/features/artisans/apply.tsx) yêu cầu phiên thành viên (`Protected roles=['member']`). Nếu email **chưa xác minh**, trang chỉ hiện hướng dẫn và nút "Gửi lại thư xác minh" (`POST /api/auth/verify-email/resend`); khi đã xác minh mới hiện biểu mẫu: họ tên chủ vườn, số điện thoại, tên vườn, địa chỉ, loại hoa chủ lực, ghi chú và 1–5 ảnh minh chứng (kiểm tra ở [validation.ts](../../apps/web/src/features/auth/validation.ts), `validateFarmApply`). Gửi xong, frontend làm mới phiên và chuyển tới `/quan-ly/ho-so` với hồ sơ `Chờ duyệt`. Ai đã có nhà vườn (chủ hoặc nhân viên) mở `/mo-nha-vuon` bị chuyển thẳng tới `/quan-ly/ho-so`; `/dang-ky/nha-vuon` cũ chuyển hướng về đây.

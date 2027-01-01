@@ -209,11 +209,11 @@ export function ProductCard({
             <div className={marketStyles.offer}>
               {offer ? (
                 <p>
-                  <strong>{money(offer.price)}</strong> / {unitName[offer.unit] ?? offer.unit}
+                  Lẻ <strong>{money(offer.price)}</strong> / {unitName[offer.unit] ?? offer.unit}
                 </p>
               ) : isWholesaleOnly ? (
                 <p>
-                  <strong>{money(product.referencePrice)}</strong> /{' '}
+                  Sỉ <strong>{money(product.referencePrice)}</strong> /{' '}
                   {unitName[product.unit] ?? product.unit}
                 </p>
               ) : (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Modal } from '../../components/drawer';
@@ -26,8 +26,10 @@ import {
   SandboxSimulateButton,
   SepayTransferPanel,
   usePaymentMethods,
+  usePaymentStatus,
+  PaymentClosed,
 } from '../payments/sepay-transfer';
-import { PaymentLogoPills } from '../payments/payment-logo';
+import { ApiError } from '../../lib/api';
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -42,6 +44,7 @@ import {
   type TourExperienceDetail,
 } from './api';
 import { bookingGroup, groupHistorySessions, partitionTourBookings } from './booking-priority';
+import { useTicketRefresh } from './ticket-refresh';
 import { buildSlotWeeks, resolveSelectedDay } from './slot-schedule';
 import workspace from '../workspace/workspace.module.css';
 import { Icon } from '../../components/icons';
@@ -161,7 +164,7 @@ export function TourExperiencePage() {
     next.set('khung', id);
     setSlotParams(next, { replace: true, preventScrollReset: true });
   }
-  const [guests, setGuests] = useState(2);
+  const [enteredGuests, setGuests] = useState<number>();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const weekPillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const sepayOn = usePaymentMethods(user?.role === 'member').data?.sepay === true;
@@ -179,6 +182,7 @@ export function TourExperiencePage() {
     ? slots.find((s) => s.id === selectedSlotId && s.spotsLeft > 0)
     : slots.find((s) => s.spotsLeft > 0);
 
+  const guests = enteredGuests ?? Math.min(2, activeSlot?.spotsLeft ?? 2);
   const weeks = useMemo(() => buildSlotWeeks(slots), [slots]);
   const selectedDayInfo = useMemo(
     () => resolveSelectedDay(weeks, activeSlot?.id ?? selectedSlotId),
@@ -231,9 +235,14 @@ export function TourExperiencePage() {
   };
 
   const book = useWrite(
-    async () => {
+    async (expectedTotalVnd: string) => {
       if (!activeSlot) throw new Error('Vui lòng chọn khung giờ tham quan.');
-      return bookTourSlot(activeSlot.id, { guests, paymentMethod });
+      try {
+        return await bookTourSlot(activeSlot.id, { guests, paymentMethod, expectedTotalVnd });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) await query.refetch();
+        throw error;
+      }
     },
     (res) => {
       void navigate(`/ve-tham-quan/${res.booking.code}`);
@@ -605,8 +614,7 @@ export function TourExperiencePage() {
               <form
                 className={styles.page}
                 onSubmit={(event) => {
-                  event.preventDefault();
-                  book.submit(event, undefined);
+                  book.submit(event, preview.total.toString());
                 }}
               >
                 <Control
@@ -614,7 +622,7 @@ export function TourExperiencePage() {
                   label="Số lượng khách"
                   type="number"
                   min={1}
-                  max={Math.max(1, activeSlot.spotsLeft)}
+                  max={Math.min(200, activeSlot.spotsLeft)}
                   value={String(guests)}
                   required
                   onChange={(e) => setGuests(Math.max(1, Math.trunc(Number(e.target.value)) || 1))}
@@ -634,20 +642,12 @@ export function TourExperiencePage() {
                       </option>
                     ))}
                 </Control>
-                <PaymentLogoPills
-                  options={(
-                    [
-                      ['sepay', 'SePay'],
-                      ['vietqr', 'VietQR'],
-                      ['vnpay', 'VNPay'],
-                      ['momo', 'MoMo'],
-                    ] as const
-                  )
-                    .filter(([k]) => k !== 'sepay' || sepayOn)
-                    .map(([key, label]) => ({ key, label }))}
-                  value={paymentMethod}
-                  onChange={(next) => setPaymentMethod(next)}
-                />
+                {guests > activeSlot.spotsLeft && (
+                  <Notice tone="info">
+                    Khung này còn {activeSlot.spotsLeft} chỗ. Chọn giờ khác hoặc giảm số khách để
+                    tiếp tục.
+                  </Notice>
+                )}
                 <div className={styles.decisionBox} key={activeSlot.id}>
                   <div className={styles.decisionSlot}>
                     <strong className={styles.chosenDate}>
@@ -679,7 +679,10 @@ export function TourExperiencePage() {
                   busy={book.isPending}
                   disabled={!user.emailVerifiedAt || activeSlot.spotsLeft < guests}
                 >
-                  Đặt giữ chỗ &amp; thanh toán
+                  {book.error instanceof ApiError &&
+                  book.error.details.code === 'TOUR_PRICE_CHANGED'
+                    ? 'Xác nhận giá mới và giữ chỗ'
+                    : 'Đặt giữ chỗ & thanh toán'}
                 </Button>
               </form>
             )}
@@ -780,6 +783,7 @@ function BookingsList() {
   const [ticketPage, setTicketPage] = useState(1);
   const today = dayTimeInVietnam(new Date().toISOString()).slice(0, 10);
   const query = useWorkspaceQuery<{ items: TourBookingSummary[] }>('/api/tour-bookings');
+  useTicketRefresh(query.data?.items, query);
 
   return (
     <QueryContent
@@ -1098,25 +1102,29 @@ function TourReportStatus({ booking }: { booking: TourBookingDetail }) {
 }
 
 function BookingDetail({ code }: { code: string }) {
-  const client = useQueryClient();
   const query = useWorkspaceQuery<TourBookingDetail>(
     `/api/tour-bookings/${encodeURIComponent(code)}`,
   );
-  const simulate = useWrite(
-    (paymentId: string) => simulatePayment(paymentId),
-    () => {
-      void client.invalidateQueries({ queryKey: ['workspace'] });
-    },
-  );
+  useTicketRefresh(query.data && [query.data], query);
+  const payment = query.data?.payment;
+  const status = usePaymentStatus(payment?.id ?? '', !!payment && !payment.transfer);
+  const simulate = useWrite((paymentId: string) => simulatePayment(paymentId));
   return (
     <QueryContent query={query}>
       {(booking) => (
         <div className={styles.page}>
           <section className={`${styles.panel} ${styles.ticketSheet}`}>
-            {booking.status === 'pending_payment' && (
-              <p className={styles.holdUntil}>
-                Hạn giữ chỗ <strong>{dateTime(booking.paymentExpiresAt)}</strong>
-              </p>
+            {booking.holdExpired ? (
+              <Notice tone="warning" title="Đã hết hạn giữ chỗ">
+                Vui lòng không chuyển tiền cho vé này. Nếu đã chuyển, hãy chờ đối soát.{' '}
+                <Link to={`/trai-nghiem/${booking.experienceId}`}>Chọn khung giờ khác</Link>
+              </Notice>
+            ) : (
+              booking.status === 'pending_payment' && (
+                <p className={styles.holdUntil}>
+                  Hạn giữ chỗ <strong>{dateTime(booking.paymentExpiresAt)}</strong>
+                </p>
+              )
             )}
             <Ticket
               code={booking.code}
@@ -1175,7 +1183,7 @@ function BookingDetail({ code }: { code: string }) {
                     <Icon name="mapPin" />
                     Tìm đường đến nhà vườn
                   </a>
-                  {booking.status === 'confirmed' && (
+                  {booking.status === 'confirmed' && !booking.visitEnded && !booking.reportedAt && (
                     <a
                       className={`${controls.button} ${controls.secondary}`}
                       download={`${booking.code}.ics`}
@@ -1213,7 +1221,7 @@ function BookingDetail({ code }: { code: string }) {
                   paymentId={booking.payment.id}
                   transfer={booking.payment.transfer}
                   expiresAt={booking.payment.expiresAt}
-                  rebookTo="/trai-nghiem"
+                  rebookTo={`/trai-nghiem/${booking.experienceId}`}
                   rebookLabel="Đặt lại vé mới"
                   sandboxAction={
                     booking.payment.sandbox ? (
@@ -1224,6 +1232,14 @@ function BookingDetail({ code }: { code: string }) {
                     ) : undefined
                   }
                 />
+              ) : status.data?.status === 'paid' ? (
+                <Notice tone="success">Đã ghi nhận thanh toán.</Notice>
+              ) : status.data?.paymentClosed || status.data?.status === 'expired' ? (
+                <PaymentClosed />
+              ) : status.data?.reviewPending || simulate.data?.refundPending ? (
+                <Notice tone="warning">
+                  Khoản chuyển đang chờ đối soát. Vui lòng không chuyển thêm tiền.
+                </Notice>
               ) : (
                 <>
                   <p>

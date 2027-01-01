@@ -55,7 +55,26 @@ describe('classifyBatchStage', () => {
     ).toBe('thu-hoi');
   });
 
-  it('counts a published batch with real delivered quantity as sold whatever its latest milestone is', () => {
+  it('keeps partial deliveries among harvests until delivered quantity covers actual or estimated yield', () => {
+    expect(
+      classifyBatchStage({
+        status: 'published',
+        expectedQty: 24000,
+        deliveredQty: 60,
+        latestStage: 'Xuất vườn',
+      }),
+    ).toBe('thu-hoach');
+    expect(
+      classifyBatchStage({
+        status: 'published',
+        expectedQty: 24000,
+        harvestedQty: 60,
+        deliveredQty: 60,
+      }),
+    ).toBe('da-ban');
+  });
+
+  it('counts a published batch without capacity and with real delivery as exported', () => {
     expect(
       classifyBatchStage({
         status: 'published',
@@ -147,15 +166,30 @@ describe('TraceabilityService.boardMine (> 500 batches)', () => {
       };
     });
 
+    const getPage = vi.fn((skip: number, take: number) => allRows.slice(skip, skip + take));
     const batchesRepo = {
-      findAndCount: vi.fn(async ({ take }: { take: number }) => [allRows.slice(0, take), total]),
-      find: vi.fn(async ({ skip = 0, take }: { skip?: number; take: number }) =>
-        allRows.slice(skip, skip + take).map(({ id, status, deliveredQty }) => ({
-          id,
-          status,
-          deliveredQty,
-        })),
-      ),
+      createQueryBuilder: () => {
+        let skip = 0,
+          take = 0;
+        const builder = {
+          innerJoin: () => builder,
+          where: () => builder,
+          orderBy: () => builder,
+          addOrderBy: () => builder,
+          select: () => builder,
+          limit: (n: number) => {
+            take = n;
+            return builder;
+          },
+          offset: (n: number) => {
+            skip = n;
+            return builder;
+          },
+          getManyAndCount: async () => [allRows.slice(0, take), total],
+          getMany: async () => getPage(skip, take),
+        };
+        return builder;
+      },
     };
     const productsRepo = {
       find: vi.fn(async () => [{ id: 'prod-1', name: 'Cúc vàng' }]),
@@ -225,7 +259,8 @@ describe('TraceabilityService.boardMine (> 500 batches)', () => {
     const sum = Object.values(res.stageCounts).reduce((a, b) => a + b, 0);
     expect(sum).toBe(620);
     // Đọc phần vượt mốc theo khối tối giản, không gây N+1 (1 lần chunk cho 420 lô còn lại).
-    expect(batchesRepo.find).toHaveBeenCalledTimes(1);
+    expect(getPage).toHaveBeenCalledTimes(1);
+    expect(getPage).toHaveBeenCalledWith(200, TraceabilityService.BOARD_COUNT_CHUNK);
     expect(milestoneRepo.find).toHaveBeenCalledTimes(2);
   });
 });

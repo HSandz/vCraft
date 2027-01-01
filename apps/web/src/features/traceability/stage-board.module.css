@@ -381,8 +381,23 @@
   font-weight: 600;
   cursor: pointer;
 }
+.productPreview {
+  margin-block: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.productPreview > :first-child:not(span) {
+  flex: 0 0 56px;
+  width: 56px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
 .filters {
-  flex: 1 1 14rem;
+  min-width: 0;
+  flex: 1 1 30rem;
 }
 .filters > * {
   margin: 0;

@@ -389,15 +389,20 @@ describe('Giao diện Ban quản lý', () => {
     const [item] = (await list(admin)).body.items;
     expect(Object.keys(item).sort()).toEqual(
       [
+        'batchRevoked',
         'buyerName',
+        'canAcknowledge',
         'canCancel',
         'code',
         'createdAt',
         'expectedDeliveryEnd',
         'farmName',
         'id',
+        'missingAcknowledgedAt',
         'overdue',
+        'reportedMissingAt',
         'status',
+        'suspended',
         'totalVnd',
         'version',
       ].sort(),

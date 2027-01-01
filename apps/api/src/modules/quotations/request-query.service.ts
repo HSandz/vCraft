@@ -1,3 +1,4 @@
+import { readQueries } from '../../common/queries.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -117,24 +118,28 @@ export class RequestQueryService {
     // Không phân biệt "không tồn tại" với "không được nhận" để khỏi lộ nội dung (SRS 7.5, Ngoại lệ).
     if (!request || request.status === 'draft' || !invitation) throw forbidden();
     const now = this.clock.now();
-    const [bid, category, images, buyer, order, reference] = await Promise.all([
-      transactionRepository(this.bids).findOneBy({ requestId: id, artisanId: profile.id }),
-      request.categoryId
-        ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
-        : null,
-      this.media.forOwners(REQUEST_OWNER, [id]),
-      transactionRepository(this.accounts).findOneByOrFail({ id: request.buyerId }),
-      transactionRepository(this.orders).findOneBy({ requestId: id }),
-      request.referenceProductId
-        ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
-        : null,
-    ]);
+    const [bid, category, images, buyer, order, reference] = await readQueries(
+      writeManager(),
+      () => transactionRepository(this.bids).findOneBy({ requestId: id, artisanId: profile.id }),
+      () =>
+        request.categoryId
+          ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
+          : null,
+      () => this.media.forOwners(REQUEST_OWNER, [id]),
+      () => transactionRepository(this.accounts).findOneByOrFail({ id: request.buyerId }),
+      () => transactionRepository(this.orders).findOneBy({ requestId: id }),
+      () =>
+        request.referenceProductId
+          ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
+          : null,
+    );
     const manager = writeManager() ?? this.dataSource.manager;
-    const [requestLines, bidLines, revisions] = await Promise.all([
-      listRfqLines(manager, id),
-      bid ? listBidLines(manager, [bid.id]) : [],
-      bid ? listRevisions(manager, [bid.id]) : [],
-    ]);
+    const [requestLines, bidLines, revisions] = await readQueries(
+      manager,
+      () => listRfqLines(manager, id),
+      () => (bid ? listBidLines(manager, [bid.id]) : []),
+      () => (bid ? listRevisions(manager, [bid.id]) : []),
+    );
     return {
       ...baseView(request, category?.name ?? '', images.get(id) ?? []),
       lineItems: requestLines,
@@ -260,32 +265,39 @@ export class RequestQueryService {
   private async detail(request: QuotationRequest, mode: 'buyer' | 'admin') {
     const now = this.clock.now();
     const [category, images, bids, invitations, plans, order, history, target, reference] =
-      await Promise.all([
-        request.categoryId
-          ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
-          : null,
-        this.media.forOwners(REQUEST_OWNER, [request.id]),
-        transactionRepository(this.bids).find({
-          where: { requestId: request.id },
-          order: { unitPrice: 'ASC', submittedAt: 'ASC' },
-        }),
-        transactionRepository(this.invitations).findBy({ requestId: request.id }),
-        transactionRepository(this.plans).find({
-          where: { requestId: request.id },
-          order: { createdAt: 'DESC' },
-        }),
-        transactionRepository(this.orders).findOneBy({ requestId: request.id }),
-        (writeManager() ?? this.dataSource.manager).getRepository(StatusHistory).find({
-          where: { entityType: 'request', entityId: request.id },
-          order: { createdAt: 'ASC' },
-        }),
-        request.targetArtisanId
-          ? transactionRepository(this.profiles).findOneBy({ id: request.targetArtisanId })
-          : null,
-        request.referenceProductId
-          ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
-          : null,
-      ]);
+      await readQueries(
+        writeManager(),
+        () =>
+          request.categoryId
+            ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
+            : null,
+        () => this.media.forOwners(REQUEST_OWNER, [request.id]),
+        () =>
+          transactionRepository(this.bids).find({
+            where: { requestId: request.id },
+            order: { unitPrice: 'ASC', submittedAt: 'ASC' },
+          }),
+        () => transactionRepository(this.invitations).findBy({ requestId: request.id }),
+        () =>
+          transactionRepository(this.plans).find({
+            where: { requestId: request.id },
+            order: { createdAt: 'DESC' },
+          }),
+        () => transactionRepository(this.orders).findOneBy({ requestId: request.id }),
+        () =>
+          (writeManager() ?? this.dataSource.manager).getRepository(StatusHistory).find({
+            where: { entityType: 'request', entityId: request.id },
+            order: { createdAt: 'ASC' },
+          }),
+        () =>
+          request.targetArtisanId
+            ? transactionRepository(this.profiles).findOneBy({ id: request.targetArtisanId })
+            : null,
+        () =>
+          request.referenceProductId
+            ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
+            : null,
+      );
     const artisanIds = [
       ...new Set([...bids.map((b) => b.artisanId), ...invitations.map((i) => i.artisanId)]),
     ];
@@ -307,11 +319,12 @@ export class RequestQueryService {
         ? { average: metrics.averageRating, count: metrics.reviewCount }
         : null;
     };
-    const [requestLines, bidLines, revisions] = await Promise.all([
-      listRfqLines(manager, request.id),
-      listBidLines(manager, bidIds),
-      listRevisions(manager, bidIds),
-    ]);
+    const [requestLines, bidLines, revisions] = await readQueries(
+      manager,
+      () => listRfqLines(manager, request.id),
+      () => listBidLines(manager, bidIds),
+      () => listRevisions(manager, bidIds),
+    );
     return {
       ...baseView(request, category?.name ?? '', images.get(request.id) ?? []),
       lineItems: requestLines,
@@ -329,7 +342,12 @@ export class RequestQueryService {
         name,
       })),
       referenceProduct: reference
-        ? { slug: reference.slug, name: reference.name, bundleSize: reference.bundleSize }
+        ? {
+            slug: reference.slug,
+            name: reference.name,
+            bundleSize: reference.bundleSize,
+            seasonMonths: reference.seasonMonths ?? [],
+          }
         : null,
       invitedCount: invitations.length,
       invitedFarms: invitations.flatMap((invite) => {

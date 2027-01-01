@@ -5,7 +5,7 @@ import { transactionRepository } from '../operations/idempotency.js';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import type { Repository } from 'typeorm';
+import { Not, type Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
@@ -19,11 +19,13 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 
 import { Batch } from '../traceability/traceability.entities.js';
+import { Shipment } from '../logistics/logistics.entities.js';
 
 import { RequestLocker } from '../quotations/request-locker.js';
 
-import { applyBatchLinks, recordBatchDelivery } from './batch-capacity.js';
-import { Allocation, AllocationNote, Order } from './order.entities.js';
+import { sourceTotals } from './delivery-items.js';
+import { applyBatchLinks, checkPackingLots, recordBatchDelivery } from './batch-capacity.js';
+import { Allocation, AllocationBatch, AllocationNote, Order } from './order.entities.js';
 
 import { ReallocationsService } from './reallocations.service.js';
 import type { DeliverDto, LinkBatchesDto } from './orders.dto.js';
@@ -124,7 +126,9 @@ export class AllocationProgressService {
 
   async linkBatches(user: AuthUser, allocationId: string, dto: LinkBatchesDto) {
     const { profile, requestId } = await this.ownAllocation(user, allocationId);
-    if (dto.items === undefined && dto.batchIds === undefined) {
+    if ([dto.lineSources, dto.items, dto.batchIds].filter(Boolean).length > 1)
+      throw invalid({ items: ['Chỉ gửi một danh sách nguồn hàng cho phần việc.'] });
+    if (!dto.items && !dto.batchIds && !dto.lineSources) {
       throw invalid({ batchIds: ['Vui lòng chọn lô hoa hoặc nhập số lượng giữ chỗ.'] });
     }
     if (dto.items) {
@@ -141,12 +145,47 @@ export class AllocationProgressService {
       requestId,
       allocationId,
       async (manager, _request, current) => {
-        if (!['pending', 'in_production'].includes(current.status)) {
-          throw conflict('Phần việc đã kết thúc nên không đổi lô liên kết được.', 'CONFLICT', {
-            status: current.status,
-          });
+        const packed = current.status === 'packed';
+        if (
+          !['pending', 'in_production', 'packed'].includes(current.status) ||
+          (packed &&
+            (current.deliveredQty ||
+              (await manager.existsBy(Shipment, { allocationId, status: Not('cancelled') }))))
+        ) {
+          throw conflict(
+            'Không thể đổi lô khi đang có chuyến, đã giao hoặc đã kết thúc. Hãy kiểm tra lịch giao.',
+            'CONFLICT',
+            {
+              status: current.status,
+            },
+          );
         }
+        const previous = packed ? await manager.findBy(AllocationBatch, { allocationId }) : [];
+        const previousSources = current.lineSources;
         let items = dto.items;
+        if (dto.lineSources) {
+          const lines = current.contractSnapshot?.lines;
+          const sources = dto.lineSources;
+          if (
+            !lines ||
+            new Set(sources.map((s) => s.rfqLineItemId)).size !== sources.length ||
+            sources.some(
+              (s) => !lines.some((l) => l.rfqLineItemId === s.rfqLineItemId && !l.batchId),
+            )
+          )
+            throw conflict(
+              'Chỉ chọn nguồn cho từng dòng chưa cam kết lô.',
+              'CONTRACT_BATCH_MISMATCH',
+            );
+          current.lineSources = sources.map(({ rfqLineItemId, batchId }) => ({
+            rfqLineItemId,
+            batchId,
+          }));
+          items = [...sourceTotals(current)].map(([batchId, allocatedQty]) => ({
+            batchId,
+            allocatedQty,
+          }));
+        }
         if (!items) {
           const unique = [...new Set(dto.batchIds ?? [])];
           if (unique.length === 1) {
@@ -157,7 +196,31 @@ export class AllocationProgressService {
             items = unique.map((batchId) => ({ batchId, allocatedQty: 0 }));
           }
         }
-        await applyBatchLinks(manager, current, profile.id, items);
+        if (
+          packed &&
+          previous.some((link) => link.allocatedQty > 0) &&
+          items.reduce((n, item) => n + item.allocatedQty, 0) <
+            previous.reduce((n, item) => n + item.allocatedQty, 0)
+        )
+          throw conflict(
+            'Hàng đã đóng gói. Cần giữ đủ lượng đã chốt khi thay lô.',
+            'INSUFFICIENT_BATCH_CAPACITY',
+          );
+        await applyBatchLinks(manager, current, profile.id, items, vnDate(this.clock.now()));
+        if (dto.lineSources)
+          await manager.update(Allocation, current.id, { lineSources: current.lineSources });
+        if (packed) {
+          await checkPackingLots(manager, current);
+          await this.history.record(manager, {
+            entityType: 'allocation',
+            entityId: current.id,
+            actorId: user.id,
+            from: 'packed',
+            to: 'packed',
+            reason: 'Cập nhật nguồn hàng trước khi lập chuyến.',
+            metadata: { previous, previousSources, items, lineSources: current.lineSources },
+          });
+        }
       },
     );
     return this.query.allocationForArtisan(user, allocationId);
@@ -212,10 +275,9 @@ export class AllocationProgressService {
         await manager.getRepository(Allocation).save(current);
         await recordBatchDelivery(
           manager,
-          current.id,
+          current,
           dto.deliveredQty,
           request.referenceProductId ?? null,
-          current,
         );
         await this.farmMetrics.recalculateOperations(manager, current.artisanId);
         await this.history.record(manager, {

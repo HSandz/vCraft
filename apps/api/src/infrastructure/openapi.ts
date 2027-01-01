@@ -6,6 +6,7 @@ import type { AppConfig } from '../config.js';
 import { BQL_ROLES, hasRole } from '../modules/auth/admin-roles.js';
 import { Public } from '../modules/auth/auth.decorators.js';
 import type { AuthUser } from '../modules/auth/auth.types.js';
+import { PRODUCT_UNITS } from '../modules/catalog/catalog.entities.js';
 
 export function buildOpenApiDocument() {
   const idParam = (name: string, description: string) => ({
@@ -19,8 +20,13 @@ export function buildOpenApiDocument() {
     name: 'Idempotency-Key',
     in: 'header',
     required: true,
-    description: 'Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).',
-    schema: { type: 'string', minLength: 8, maxLength: 160 },
+    description: 'UUID v4 duy nhất theo thao tác. Dùng lại khi gửi lại cùng yêu cầu.',
+    schema: {
+      type: 'string',
+      format: 'uuid',
+      pattern:
+        '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+    },
   };
   const errRef = { $ref: '#/components/schemas/ErrorResponse' };
   /** Thao tác ghi có khóa chống lặp: thân JSON gồm các trường `body`, bắt buộc các trường trong `required`. */
@@ -51,6 +57,109 @@ export function buildOpenApiDocument() {
   });
   const reason = { type: 'string', minLength: 5, maxLength: 300 };
   const version = { type: 'integer' };
+  const retailList = (summary: string) => ({
+    get: {
+      tags: ['Retail'],
+      summary,
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          name: 'group',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['all', 'pending_payment', 'processing', 'delivered', 'completed', 'closed'],
+            default: 'all',
+          },
+        },
+        {
+          name: 'page',
+          in: 'query',
+          schema: { type: 'integer', minimum: 1, maximum: 100000000, default: 1 },
+        },
+      ],
+      responses: {
+        200: {
+          description:
+            'Trang {items, counts, total, page, pageSize}. Mỗi trang 20 đơn, counts đếm theo nhóm trên toàn bộ lịch sử của người mua hoặc vườn.',
+        },
+        403: { description: 'Không đủ quyền' },
+        422: { description: 'Nhóm hoặc số trang không hợp lệ' },
+      },
+    },
+  });
+  const month = {
+    name: 'month',
+    in: 'query',
+    schema: { type: 'integer', minimum: 1, maximum: 12 },
+  };
+  const category = { name: 'category', in: 'query', schema: { type: 'string', maxLength: 80 } };
+  const uuid = { type: 'string', format: 'uuid' };
+  const jsonBody = (schema: object) => ({
+    required: true,
+    content: { 'application/json': { schema } },
+  });
+  const memberRead = (tag: string, summary: string, description: string, id?: string) => ({
+    get: {
+      tags: [tag],
+      summary,
+      security: [{ cookieAuth: [] }],
+      ...(id && { parameters: [idParam('id', id)] }),
+      responses: { 200: { description }, 403: { description: 'Không đủ quyền' } },
+    },
+  });
+  const batchBody = (create: boolean) =>
+    jsonBody({
+      type: 'object',
+      required: ['name', 'startDate', ...(create ? ['productId'] : [])],
+      properties: {
+        ...(create && { productId: uuid }),
+        name: { type: 'string', minLength: 3, maxLength: 120 },
+        startDate: { type: 'string', format: 'date' },
+        variety: { type: ['string', 'null'], maxLength: 160 },
+        area: { type: ['string', 'null'], maxLength: 120 },
+        story: { type: ['string', 'null'], maxLength: 5000 },
+        expectedQty: { type: ['integer', 'null'], minimum: 1, maximum: 10_000_000 },
+        harvestedQty: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          maximum: 10_000_000,
+          description:
+            'Thực thu dương xác nhận có thể giao sớm. Số 0 là đã thu nhưng không có hàng.',
+        },
+        expectedUnit: { enum: [...PRODUCT_UNITS, null] },
+        expectedHarvestOn: { type: ['string', 'null'], format: 'date' },
+        saleEndsOn: {
+          type: ['string', 'null'],
+          format: 'date',
+          description: 'Ngày cuối nhận đơn theo giờ Việt Nam, gồm cả ngày này. Gửi null để bỏ hạn.',
+        },
+      },
+    });
+  const deliveryItems = {
+    type: 'array',
+    minItems: 1,
+    maxItems: 20,
+    description:
+      'Số lượng theo dòng hợp đồng hoặc theo lô của đơn một mặt hàng. Mỗi mã chỉ xuất hiện một lần.',
+    items: {
+      type: 'object',
+      required: ['refId', 'quantity'],
+      properties: {
+        refId: uuid,
+        quantity: { type: 'integer', minimum: 1, maximum: 1000000 },
+      },
+    },
+  };
+  const schedule = {
+    scheduledOn: { type: 'string', format: 'date', description: 'Ngày hẹn theo giờ Việt Nam' },
+    timeSlot: {
+      type: 'string',
+      enum: ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'],
+    },
+    agreedAddress: { type: 'string', minLength: 8, maxLength: 300 },
+    changeNote: reason,
+  };
 
   return {
     openapi: '3.1.0',
@@ -296,6 +405,32 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/auth/me/contact-request': {
+        post: {
+          tags: ['Auth & Privacy'],
+          summary: 'Nhờ BQL liên hệ qua tài khoản về dữ liệu cá nhân hoặc hồ sơ vườn tạm ngưng',
+          security: [{ cookieAuth: [] }],
+          parameters: [idempotentHeader],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['topic'],
+                  properties: { topic: { type: 'string', enum: ['privacy', 'suspended_farm'] } },
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: 'Đã tiếp nhận hoặc đã gửi trong giờ qua' },
+            403: { description: 'Không đủ quyền' },
+            409: { description: 'Trạng thái hồ sơ đã thay đổi hoặc chưa có người nhận' },
+            429: { description: 'Quá số yêu cầu trong một giờ' },
+          },
+        },
+      },
       '/auth/me/privacy-export': {
         get: {
           tags: ['Auth & Privacy'],
@@ -322,19 +457,108 @@ export function buildOpenApiDocument() {
           },
         },
       },
-      '/requests': {
+      '/quotation-requests': {
         post: {
           tags: ['Wholesale'],
-          summary: 'Tạo/gửi yêu cầu báo giá sỉ (RFQ)',
+          summary: 'Tạo bản nháp yêu cầu báo giá sỉ',
           security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              ...idempotentHeader,
+              required: false,
+              description: 'Bắt buộc khi gửi lineItems hoặc targetArtisanSlugs.',
+            },
+          ],
           responses: { 201: { description: 'Đã tạo RFQ' } },
         },
       },
-      '/payments/{provider}/webhook': {
+      '/quotation-requests/{id}/send': {
+        post: {
+          tags: ['Wholesale'],
+          summary: 'Gửi yêu cầu báo giá sau khi xác minh thông tin',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'UUID yêu cầu'), { ...idempotentHeader, required: false }],
+          responses: {
+            200: { description: 'Đã gửi yêu cầu' },
+            422: { description: 'Thiếu hoặc sai thông tin yêu cầu' },
+          },
+        },
+      },
+      '/my/buyer-dashboard': memberRead(
+        'Retail',
+        'Tổng quan giao dịch của người mua',
+        'serverNow, deposits, payments, receipts, wholesaleDeliveries theo từng phần, retailDeliveries, overdueDeliveries, upcomingTours, các việc báo giá và thống kê của khách.',
+      ),
+      '/my/work': memberRead(
+        'Wholesale',
+        'Việc của vườn',
+        'operations bao gồm đơn lẻ, chuyến giao, phần việc và lịch đón. state phân biệt action, waiting, moving và issue. dueKind của chuyến phân biệt lịch hẹn, cam kết và hạn giao bù.',
+      ),
+      '/orders/{id}/payments': {
+        ...memberRead(
+          'Wholesale',
+          'Các khoản phải trả và chứng từ của đơn sỉ',
+          'Trả serverNow, due, depositDueAt, depositExpired, paymentBlocked, history và documents. Không trả mã cũ trong checkoutJson khi không còn được thanh toán. Đơn trước quy trình thương mại trả null.',
+          'UUID đơn sỉ',
+        ),
+        ...command(
+          'Wholesale',
+          'Tạo yêu cầu thanh toán cho khoản hiện tại',
+          ['id', 'UUID đơn sỉ'],
+          {
+            body: {
+              provider: {
+                type: 'string',
+                enum: ['vietqr', 'vnpay', 'momo', 'sepay', 'manual_bank'],
+              },
+            },
+            required: ['provider'],
+          },
+          {
+            201: 'Đã tạo yêu cầu',
+            403: 'Không phải người mua đã xác minh',
+            409: 'Đã hết hạn, lô bị thu hồi, đã trả hoặc biên lai đang chờ đối soát (RECEIPT_PENDING)',
+          },
+        ),
+      },
+      '/payments/{id}/recreate': command(
+        'Wholesale',
+        'Tạo lại mã đã hết hạn cho cùng khoản cần trả',
+        ['id', 'UUID yêu cầu thanh toán'],
+        {},
+        {
+          201: 'Đã cấp mã mới',
+          403: 'Không có quyền',
+          409: 'Mã cũ còn hạn, khoản đã thanh toán, đổi số tiền, không còn đủ điều kiện hoặc cần đặt lại vé',
+        },
+      ),
+      '/payments/webhooks/{provider}': {
         post: {
           tags: ['Wholesale'],
           summary: 'Webhook thanh toán đã ký xác thực từ cổng VietQR / VNPay / MoMo',
-          parameters: [idParam('provider', 'Mã cổng thanh toán (vietqr, vnpay, momo)')],
+          parameters: [
+            idParam('provider', 'Mã cổng thanh toán (vietqr, vnpay, momo)'),
+            {
+              name: 'x-payment-signature',
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            },
+          ],
+          requestBody: jsonBody({
+            type: 'object',
+            required: ['paymentRef', 'externalEventId', 'amountVnd', 'timestamp'],
+            properties: {
+              paymentRef: { type: 'string', maxLength: 80 },
+              externalEventId: { type: 'string', minLength: 1, maxLength: 120 },
+              amountVnd: { type: 'string', pattern: '^[1-9][0-9]{0,17}$' },
+              timestamp: {
+                type: 'integer',
+                minimum: 0,
+                description: 'Thời điểm Unix tính bằng mili giây',
+              },
+            },
+          }),
           responses: {
             200: { description: 'Đã ghi nhận giao dịch' },
             409: { description: 'Xung đột' },
@@ -369,7 +593,44 @@ export function buildOpenApiDocument() {
           summary: 'Trạng thái yêu cầu thanh toán của người mua: pending, paid hoặc expired',
           security: [{ cookieAuth: [] }],
           parameters: [idParam('id', 'Mã yêu cầu thanh toán')],
-          responses: { 200: { description: 'Trạng thái hiện tại' } },
+          responses: {
+            200: {
+              description:
+                'Trả status, expiresAt, reviewPending, receiptPending khi có biên lai đang đối soát cho cùng khoản, paymentBlocked khi có lô thu hồi và paymentClosed khi mã không còn áp dụng.',
+            },
+          },
+        },
+      },
+      '/cart': {
+        get: {
+          tags: ['Retail'],
+          summary: 'Giỏ khách hoặc giỏ thành viên theo nguồn hàng và giờ chốt',
+          responses: {
+            200: {
+              description:
+                'Trả groups, revision, deliveryOn, cutoffHint, needsReview, count, payableCount và totalVnd.',
+            },
+          },
+        },
+      },
+      '/cart/items': {
+        put: {
+          tags: ['Retail'],
+          summary: 'Đổi số lượng của quy cách và lô đã chọn',
+          requestBody: jsonBody({
+            type: 'object',
+            required: ['variantId', 'quantity'],
+            properties: {
+              variantId: uuid,
+              batchId: uuid,
+              quantity: { type: 'integer', minimum: 0, maximum: 1_000_000 },
+              add: { type: 'boolean', description: 'Cộng thêm vào số đang có thay vì thay thế' },
+            },
+          }),
+          responses: {
+            200: { description: 'Giỏ hàng sau cập nhật' },
+            409: { description: 'Giá trị đặt vượt tồn khả dụng hoặc không thể giao' },
+          },
         },
       },
       '/cart/checkout': {
@@ -399,6 +660,12 @@ export function buildOpenApiDocument() {
                         'JSON của [recipientName,recipientPhone,address,ward,district] (hoặc kèm province,lat,lng khi có) đã xem',
                     },
                     revision: { type: 'string', description: 'revision của GET /cart' },
+                    deliveryOn: {
+                      type: 'string',
+                      format: 'date',
+                      description:
+                        'Ngày giao khách vừa xem trong giỏ theo giờ Việt Nam, cùng phiên bản revision',
+                    },
                     timeSlot: { type: 'string' },
                     paymentMethod: { type: 'string' },
                   },
@@ -408,10 +675,12 @@ export function buildOpenApiDocument() {
           },
           responses: {
             201: { description: 'Đã tạo nhóm đơn bán lẻ' },
-            409: { description: 'Hết tồn hoặc biến động giá' },
+            409: { description: 'Tồn, giá, ngày giao hoặc khả năng nhận đơn của lô đã thay đổi' },
           },
         },
       },
+      '/retail-orders': retailList('Danh sách đơn mua lẻ của khách'),
+      '/my/retail-orders': retailList('Danh sách đơn bán lẻ của vườn'),
       '/retail-orders/{id}/reissue': {
         post: {
           tags: ['Retail'],
@@ -448,6 +717,28 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/retail-orders/{id}/report-missing': command(
+        'Retail',
+        'Khách báo chưa nhận hàng khi đơn đang giao quá hẹn hơn 24 giờ',
+        ['id', 'UUID đơn bán lẻ'],
+        { body: { version }, required: ['version'] },
+        {
+          200: 'Đã báo điều phối',
+          403: 'Không phải khách của đơn',
+          409: 'Chưa đủ điều kiện báo hoặc đơn đã đổi',
+        },
+      ),
+      '/admin/retail-orders/{id}/acknowledge': command(
+        'Retail',
+        'Điều phối tiếp nhận báo chưa nhận hàng, giữ nguyên trạng thái giao và tiền',
+        ['id', 'UUID đơn bán lẻ'],
+        { body: { version }, required: ['version'] },
+        {
+          200: 'Đã tiếp nhận',
+          403: 'Không đủ quyền',
+          409: 'Đơn đã thay đổi hoặc không còn chờ tiếp nhận',
+        },
+      ),
       '/retail-orders/{id}/cancel': command(
         'Retail',
         'Khách mua hoặc nhà vườn hủy đơn lẻ chưa giao; trả tồn và ghi khoản hoàn nếu đã trả tiền',
@@ -469,6 +760,230 @@ export function buildOpenApiDocument() {
         { body: { version, reason }, required: ['version', 'reason'] },
         { 200: 'Đơn đã hủy', 403: 'Không đủ quyền', 409: 'Đơn không còn hủy được' },
       ),
+      '/my/batches': {
+        get: {
+          tags: ['Catalog & Map'],
+          summary: 'Lọc và sắp lô trong vườn trước khi phân trang',
+          security: [{ cookieAuth: [] }],
+          parameters: Object.entries({
+            sort: { type: 'string', enum: ['recent', 'name', 'harvest', 'sale'] },
+            status: {
+              type: 'string',
+              enum: ['draft', 'published', 'closed', 'revoked', 'public', 'available'],
+            },
+            categoryId: uuid,
+            productId: uuid,
+            unit: { type: 'string', enum: PRODUCT_UNITS },
+            deliverOn: { type: 'string', format: 'date' },
+            q: { type: 'string', maxLength: 100 },
+            page: { type: 'integer', minimum: 1 },
+          }).map(([name, schema]) => ({ name, in: 'query', schema })),
+          responses: { 200: { description: 'Lô thuộc vườn cùng số liệu giữ chỗ và hạn nhận đơn' } },
+        },
+        post: {
+          tags: ['Catalog & Map'],
+          summary: 'Tạo lô cho sản phẩm của vườn',
+          security: [{ cookieAuth: [] }],
+          requestBody: batchBody(true),
+          responses: {
+            201: { description: 'Đã tạo lô nháp' },
+            422: { description: 'Thông tin lô không hợp lệ' },
+          },
+        },
+      },
+      '/my/batches/{id}': {
+        ...memberRead(
+          'Catalog & Map',
+          'Chi tiết lô của vườn',
+          'Lô, nhật ký, hạn nhận đơn và sản lượng',
+          'UUID lô',
+        ),
+        put: {
+          tags: ['Catalog & Map'],
+          summary: 'Cập nhật lô còn cho phép sửa',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'UUID lô')],
+          requestBody: batchBody(false),
+          responses: {
+            200: { description: 'Đã lưu lô' },
+            409: { description: 'Lô không còn sửa được' },
+            422: { description: 'Ngày hoặc sản lượng không phù hợp' },
+          },
+        },
+      },
+      '/allocations/{id}/batches': {
+        put: {
+          tags: ['Wholesale'],
+          summary: 'Lưu toàn bộ nguồn theo lô hoặc theo dòng chưa cam kết',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'UUID phần việc')],
+          requestBody: jsonBody({
+            type: 'object',
+            oneOf: [
+              { required: ['items'] },
+              { required: ['batchIds'] },
+              { required: ['lineSources'] },
+            ],
+            properties: {
+              batchIds: { type: 'array', maxItems: 20, items: uuid },
+              items: {
+                type: 'array',
+                maxItems: 20,
+                items: {
+                  type: 'object',
+                  required: ['batchId', 'allocatedQty'],
+                  properties: {
+                    batchId: uuid,
+                    allocatedQty: { type: 'integer', minimum: 0, maximum: 1_000_000 },
+                  },
+                },
+              },
+              lineSources: {
+                type: 'array',
+                maxItems: 20,
+                items: {
+                  type: 'object',
+                  required: ['rfqLineItemId', 'batchId'],
+                  properties: { rfqLineItemId: uuid, batchId: uuid },
+                },
+              },
+            },
+          }),
+          responses: {
+            200: { description: 'Đã lưu nguồn' },
+            409: { description: 'Lô không khớp, đã ngừng bán hoặc thiếu sản lượng' },
+            422: { description: 'Dữ liệu nguồn không hợp lệ' },
+          },
+        },
+      },
+      '/orders/{id}/shipments': memberRead(
+        'Wholesale',
+        'Chuyến giao trong đơn theo phạm vi được xem',
+        'Lịch hẹn, các dòng giao, địa chỉ, hạn giao bù, blockedReason và awaitingBalance. Chỉ người mua được nhận mã bàn giao còn hiệu lực.',
+        'UUID đơn sỉ',
+      ),
+      '/my/shipments': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Chuyến theo vai trò và bộ lọc. Có historyPage thì phân trang riêng lịch sử.',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            ...['tripId', 'assignedTo', 'manifestCode'].map((name) => ({
+              name,
+              in: 'query',
+              schema: uuid,
+            })),
+            { name: 'scheduledOn', in: 'query', schema: schedule.scheduledOn },
+            {
+              name: 'status',
+              in: 'query',
+              schema: { type: 'string', enum: ['planned', 'in_transit', 'delivered', 'cancelled'] },
+            },
+            {
+              name: 'historyPage',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 1000000 },
+            },
+          ],
+          responses: {
+            200: {
+              description:
+                'Trả danh sách nếu bỏ historyPage. Khi phân trang, vườn và người giao nhận tất cả chuyến đang mở kèm lịch sử theo trang. Điều phối nhận trang của toàn bộ kết quả lọc.',
+            },
+          },
+        },
+      },
+      '/allocations/{id}/shipments': command(
+        'Wholesale',
+        'Lập chuyến. Vườn có thể đóng gói cùng lần lập chuyến trực tiếp cho toàn phần.',
+        ['id', 'UUID phần việc'],
+        {
+          body: {
+            ...schedule,
+            mode: {
+              type: 'string',
+              enum: ['farm_delivery', 'cooperative_cold_truck', '3pl', 'pickup'],
+            },
+            shipperId: uuid,
+            plannedQty: { type: 'integer', minimum: 1, maximum: 1000000 },
+            items: deliveryItems,
+            packBeforePlanning: { type: 'boolean' },
+          },
+          required: ['mode', 'timeSlot', 'plannedQty'],
+        },
+        {
+          201: 'Đã lập chuyến',
+          403: 'Không có quyền giao theo cách này',
+          409: 'Lịch, nguồn hoặc số lượng không còn hợp lệ',
+          422: 'Dữ liệu chuyến không hợp lệ',
+        },
+      ),
+      '/orders/{id}/manifests': command(
+        'Wholesale',
+        'Lập bảng kê xe lạnh cho nhiều phần của một đơn',
+        ['id', 'UUID đơn sỉ'],
+        {
+          body: {
+            ...schedule,
+            allocationIds: {
+              type: 'array',
+              minItems: 2,
+              maxItems: 100,
+              uniqueItems: true,
+              items: uuid,
+            },
+            shipperId: uuid,
+          },
+          required: ['allocationIds', 'timeSlot', 'shipperId'],
+        },
+        {
+          201: 'Đã lập bảng kê',
+          403: 'Cần quyền điều phối',
+          409: 'Không thể xếp các phần vào cùng chuyến',
+        },
+      ),
+      '/shipments/{id}/dispatch': command(
+        'Wholesale',
+        'Xuất chuyến hoặc báo sẵn sàng bàn giao tại vườn',
+        ['id', 'UUID chuyến giao'],
+        {},
+        {
+          200: 'Đã cấp mã bàn giao cho khách',
+          403: 'Không phải người thực hiện',
+          409: 'Chưa đủ tiền, nguồn bị chặn hoặc đã hết hạn giao bù',
+        },
+      ),
+      '/shipments/{id}/deliver': command(
+        'Wholesale',
+        'Xác nhận bàn giao sau khi tải ảnh chứng từ',
+        ['id', 'UUID chuyến giao'],
+        {
+          body: {
+            otp: { type: 'string', pattern: '^[0-9]{4}$' },
+            recipientName: { type: 'string', minLength: 2, maxLength: 120 },
+            podNotes: { type: 'string', maxLength: 1000 },
+          },
+          required: ['otp', 'recipientName'],
+        },
+        {
+          200: 'Đã ghi nhận lượng thực giao',
+          403: 'Sai quyền hoặc mã nhận',
+          409: 'Chuyến không còn đủ điều kiện giao',
+          422: 'Thiếu ảnh hoặc sai dữ liệu',
+        },
+      ),
+      '/admin/shipments/{id}/reconcile-items': command(
+        'Wholesale',
+        'Điều phối bổ sung chi tiết chuyến cũ theo chứng từ, chỉ khi phần hàng chưa chốt',
+        ['id', 'UUID chuyến giao'],
+        { body: { items: deliveryItems, reason }, required: ['items', 'reason'] },
+        {
+          200: 'Đã lưu chi tiết',
+          403: 'Cần quyền điều phối',
+          409: 'Chuyến đã ghi chi tiết hoặc không còn đủ điều kiện',
+          422: 'Mã hoặc số lượng không khớp',
+        },
+      ),
       '/shipments/{id}/fail': command(
         'Wholesale',
         'Người giao, nhà vườn của phần hàng hoặc điều phối ghi giao hỏng; chuyến về chờ giao',
@@ -488,7 +1003,10 @@ export function buildOpenApiDocument() {
         'Điều phối chốt phần hàng giao thiếu; phần thiếu được hoàn khi quyết toán (shortRefundVnd)',
         ['id', 'UUID phần việc'],
         { body: { reason }, required: ['reason'] },
-        { 200: 'Phần hàng chờ kiểm nhận', 409: 'Còn chuyến chưa xong (SHIPMENT_STILL_OPEN)' },
+        {
+          200: 'Phần hàng chờ kiểm nhận',
+          409: 'Còn chuyến chưa xong hoặc thiếu dữ liệu theo dòng và lô',
+        },
       ),
       '/admin/payments/{id}/verify': command(
         'Wholesale',
@@ -626,6 +1144,7 @@ export function buildOpenApiDocument() {
       '/products': {
         get: {
           tags: ['Catalog & Map'],
+          parameters: [category, month],
           summary:
             'Danh sách sản phẩm công khai (kèm hoverCover, hasBatch, seasonMonths, retailOffer)',
           responses: {
@@ -669,9 +1188,18 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/artisans': {
+        get: {
+          tags: ['Catalog & Map'],
+          summary: 'Danh bạ nhà vườn công khai theo mùa và loại hoa',
+          parameters: [category, month, { name: 'q', in: 'query', schema: { type: 'string' } }],
+          responses: { 200: { description: 'Danh sách nhà vườn phân trang' } },
+        },
+      },
       '/map/artisans': {
         get: {
           tags: ['Catalog & Map'],
+          parameters: [category, month],
           summary:
             'Danh sách ghim nhà vườn công khai (kèm ảnh vườn cover, điện thoại công khai, trạng thái mở cửa và trải nghiệm)',
           responses: { 200: { description: 'Tọa độ trung tâm và danh sách ghim vườn' } },
@@ -685,23 +1213,37 @@ export function buildOpenApiDocument() {
           responses: { 200: { description: 'Danh sách trải nghiệm' } },
         },
       },
-      '/tours/experiences': {
-        get: {
-          tags: ['Tourism'],
-          summary:
-            'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (tên gọi cũ giữ tương thích)',
-          responses: { 200: { description: 'Danh sách trải nghiệm' } },
-        },
-      },
       '/tour-slots/{slotId}/bookings': {
         post: {
           tags: ['Tourism'],
           summary: 'Đặt suất tham quan vườn với khóa bi quan & tạo giao dịch thanh toán',
           security: [{ cookieAuth: [] }],
           parameters: [idParam('slotId', 'UUID suất tham quan'), idempotentHeader],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['guests', 'paymentMethod'],
+                  properties: {
+                    guests: { type: 'integer', minimum: 1, maximum: 200 },
+                    paymentMethod: { type: 'string', enum: ['vietqr', 'vnpay', 'momo', 'sepay'] },
+                    expectedTotalVnd: {
+                      type: 'string',
+                      pattern: '^[1-9][0-9]{0,17}$',
+                      description: 'Tổng tiền khách đã xem sau ưu đãi',
+                    },
+                  },
+                },
+              },
+            },
+          },
           responses: {
             201: { description: 'Đã giữ chỗ và tạo vé pending_payment' },
-            409: { description: 'Suất đã hết chỗ (SLOT_FULL)' },
+            409: {
+              description: 'Suất không còn hợp lệ, hết chỗ hoặc giá thay đổi (TOUR_PRICE_CHANGED)',
+            },
           },
         },
       },
@@ -898,6 +1440,11 @@ export function buildOpenApiDocument() {
           summary: 'Đơn lẻ toàn sàn, chỉ đọc (Admin/Điều phối/Tài chính)',
           security: [{ cookieAuth: [] }],
           parameters: [
+            {
+              name: 'issue',
+              in: 'query',
+              schema: { type: 'string', enum: ['missing', 'overdue', 'suspended', 'revoked'] },
+            },
             {
               name: 'q',
               in: 'query',

@@ -1,5 +1,5 @@
 import type { Media } from '../../lib/types';
-import { date, dateTime, vnd } from '../../lib/format';
+import { date, dateTime, vnd, unitName } from '../../lib/format';
 import type { OverviewTile } from './work-items';
 
 interface Entry {
@@ -9,9 +9,23 @@ interface Entry {
 }
 
 export interface BuyerDashboardData {
+  serverNow?: string;
   rfqs: (Entry & { dueOn: string })[];
-  deposits: (Entry & { dueAt: string | null })[];
-  wholesaleDeliveries: (Entry & { dueAt: string | null })[];
+  deposits: (Entry & { dueAt: string | null; amountVnd?: string; payUpfront?: boolean })[];
+  wholesaleDeliveries: (Entry & {
+    dueAt: string | null;
+    allocationId?: string;
+    farmName?: string;
+    unitTotals?: { unit: string; quantity: number }[] | null;
+  })[];
+  payments?: (Entry & {
+    kind: OrderKind | 'tour';
+    amountVnd: string;
+    dueAt: string | null;
+    count: number;
+  })[];
+  receipts?: Entry[];
+  overdueDeliveries?: (Entry & { dueAt: string })[];
   retailDeliveries: { id: string; code: string; farmName: string; dueAt: string | null }[];
   upcomingTours: {
     id: string;
@@ -23,6 +37,7 @@ export interface BuyerDashboardData {
     visitDate: string;
     startTime: string;
     endTime: string;
+    refreshAfterMs?: number;
     photo?: Media | null;
   }[];
   latestWholesale?: {
@@ -39,7 +54,7 @@ export interface BuyerDashboardData {
     totalVnd: string;
     createdAt: string;
   })[];
-  counts: { action: number; inTransit: number; tours: number };
+  counts: { rfqs?: number; action: number; inTransit: number; tours: number };
   spendVnd: string;
   spendMonthVnd: string;
 }
@@ -83,7 +98,10 @@ export function buildBuyerTodo(
     deadline,
     deadlineText: deadline ? dateTime(deadline) : '',
   });
-  const extraRfqTurn = Math.max(0, (extra?.turnTotal ?? 0) - data.rfqs.length);
+  const extraRfqTurn = Math.max(
+    0,
+    (extra?.turnTotal ?? 0) - (data.counts.rfqs ?? data.rfqs.length),
+  );
   const lateTotal = extra?.lateTotal ?? 0;
 
   const items: BuyerTodo[] = [
@@ -138,21 +156,64 @@ export function buildBuyerTodo(
       deadlineLabel: 'Giá hết hạn',
       deadlineText: date(item.dueOn),
     })),
+    ...(data.overdueDeliveries ?? []).map((item) => ({
+      key: 'missing-' + item.id,
+      to: orderPath('retail', item.id),
+      title: 'Chưa nhận hàng từ ' + item.title + '?',
+      meta: item.code + ' · Đơn lẻ đang giao quá hẹn hơn 24 giờ',
+      status: 'late',
+      statusLabel: 'Quá hẹn',
+      action: 'Kiểm tra giao hàng',
+      deadlineLabel: 'Hẹn giao',
+      ...timed(item.dueAt),
+    })),
+    ...(data.payments ?? []).map((item) => ({
+      key: 'pay-' + item.kind + '-' + item.id,
+      to:
+        item.kind === 'tour'
+          ? `/ve-tham-quan/${item.code}#thanh-toan-ve`
+          : orderPath(item.kind, item.id) +
+            (item.kind === 'wholesale' ? '#thanh-toan' : '#payment-title'),
+      title:
+        item.kind === 'wholesale'
+          ? `Thanh toán ${vnd(item.amountVnd)} để vườn giao`
+          : item.kind === 'tour'
+            ? `Giữ chỗ · ${item.title}`
+            : item.count > 1
+              ? `Thanh toán chung ${item.count} đơn lẻ`
+              : `Đơn lẻ · ${item.title}`,
+      meta: `${item.code} · ${item.kind === 'wholesale' ? item.title : vnd(item.amountVnd)}`,
+      status: 'pending_payment',
+      statusLabel: item.kind === 'wholesale' ? 'Đã đóng gói' : 'Chờ thanh toán',
+      action: 'Thanh toán',
+      deadlineLabel: item.kind === 'tour' ? 'Hạn giữ chỗ' : 'Hạn thanh toán',
+      ...timed(item.dueAt),
+    })),
     ...data.deposits.map((item) => ({
       key: 'deposit-' + item.id,
-      to: orderPath('wholesale', item.id),
+      to: orderPath('wholesale', item.id) + '#thanh-toan',
       title: item.title,
-      meta: `${item.code} · Đơn sỉ`,
+      meta: `${item.code} · Đơn sỉ${item.amountVnd ? ' · ' + vnd(item.amountVnd) : ''}`,
       status: 'awaiting_deposit',
-      statusLabel: 'Chờ đặt cọc',
-      action: 'Đặt cọc',
-      deadlineLabel: 'Hạn đặt cọc',
+      statusLabel: item.payUpfront ? 'Chờ trả đủ' : 'Chờ đặt cọc',
+      action: item.payUpfront ? 'Thanh toán' : 'Đặt cọc',
+      deadlineLabel: item.payUpfront ? 'Hạn thanh toán' : 'Hạn đặt cọc',
       ...timed(item.dueAt),
     })),
     ...data.wholesaleDeliveries.map((item) => ({
-      key: 'wholesale-' + item.id,
-      to: orderPath('wholesale', item.id),
-      title: item.title,
+      key: 'wholesale-' + (item.allocationId ?? item.id),
+      to: orderPath('wholesale', item.id) + (item.allocationId ? '#phan-' + item.allocationId : ''),
+      title: item.farmName
+        ? [
+            'Kiểm nhận',
+            item.unitTotals
+              ?.map((i) => `${i.quantity.toLocaleString('vi-VN')} ${unitName[i.unit] ?? i.unit}`)
+              .join(' · '),
+            'của ' + item.farmName,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : item.title,
       meta: `${item.code} · Đơn sỉ`,
       status: 'delivered',
       statusLabel: 'Chờ kiểm nhận',
@@ -176,9 +237,10 @@ export function buildBuyerTodo(
   const rank = (item: BuyerTodo) => {
     const due = at(item);
     if (Number.isFinite(due) && due <= now) return 0;
-    if (item.status === 'late') return 1;
-    if (Number.isFinite(due)) return 2;
-    return 3;
+    if (due - now <= 24 * 60 * 60_000) return 1;
+    if (item.status === 'late' || item.status === 'pending_payment') return 2;
+    if (Number.isFinite(due)) return 3;
+    return 4;
   };
   return items.sort((a, b) => rank(a) - rank(b) || at(a) - at(b) || a.key.localeCompare(b.key));
 }
@@ -204,13 +266,17 @@ export function buyerOverviewPlan(
   now = Date.now(),
 ): BuyerOverviewPlan {
   const todo = buildBuyerTodo(data, extra, now);
-  const extraRfqTurn = Math.max(0, (extra?.turnTotal ?? 0) - data.rfqs.length);
+  const extraRfqTurn = Math.max(
+    0,
+    (extra?.turnTotal ?? 0) - (data.counts.rfqs ?? data.rfqs.length),
+  );
   const totalActionCount = Math.max(todo.length, data.counts.action + extraRfqTurn);
   const fresh =
     !data.recentOrders.length &&
     !data.upcomingTours.length &&
     !data.inTransit.length &&
     !data.latestWholesale &&
+    !data.receipts?.length &&
     !todo.length;
   if (fresh) {
     return { mode: 'fresh', todo, lead: null, rest: [], totalActionCount: 0, createPrimary: true };
@@ -247,7 +313,10 @@ export function buildBuyerDashboardTiles(
   extra?: BuyerSidebarCounts,
 ): OverviewTile[] {
   const { counts } = data;
-  const extraRfqTurn = Math.max(0, (extra?.turnTotal ?? 0) - data.rfqs.length);
+  const extraRfqTurn = Math.max(
+    0,
+    (extra?.turnTotal ?? 0) - (data.counts.rfqs ?? data.rfqs.length),
+  );
   const actionCount = counts.action + extraRfqTurn;
   const lateTotal = extra?.lateTotal ?? 0;
   const tiles: OverviewTile[] = [

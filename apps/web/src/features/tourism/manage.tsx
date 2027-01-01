@@ -34,7 +34,7 @@ import {
   addTourSlot,
   checkInBooking,
   createTourExperience,
-  TOUR_BOOKING_STATUS_LABELS,
+  tourBookingLabel,
   TOUR_TYPE_LABELS,
   type FarmTourManageData,
   type ManagedTourSlot,
@@ -56,6 +56,7 @@ import {
   type ManageTab,
 } from './gate-sessions';
 import styles from './tourism.module.css';
+import { useTicketRefresh } from './ticket-refresh';
 
 const BOOKING_TONES: Record<string, PillTone> = {
   pending_payment: 'warn',
@@ -78,7 +79,7 @@ const STATUS_FILTER_OPTIONS: readonly { key: GateStatusFilter; label: string }[]
   { key: 'checked_in', label: 'Đã soát vé' },
   { key: 'pending_payment', label: 'Chờ thanh toán' },
   { key: 'reported', label: 'Khách báo' },
-  { key: 'closed', label: 'Đã hủy / Không đến' },
+  { key: 'closed', label: 'Đã hủy / Hết hạn / Không đến' },
 ];
 
 const GATE_PAGE_SIZE = 15;
@@ -111,8 +112,12 @@ const sessionBookingColumns: Column<ManagedBooking>[] = [
         ) : (
           <StatusPill
             status={b.status}
-            label={TOUR_BOOKING_STATUS_LABELS[b.status] ?? b.status}
-            tone={BOOKING_TONES[b.status] ?? 'neutral'}
+            label={tourBookingLabel(b)}
+            tone={
+              b.holdExpired || (b.status === 'confirmed' && b.visitEnded)
+                ? 'neutral'
+                : (BOOKING_TONES[b.status] ?? 'neutral')
+            }
           />
         )}
         {b.reportResolution && <small>Ban quản lý: {b.reportNote}</small>}
@@ -151,8 +156,13 @@ function FarmTourismContent() {
   const searchQuery = params.get('tim') ?? '';
 
   const query = useWorkspaceQuery<FarmTourManageData>('/api/my/tour-experiences');
+  useTicketRefresh(query.data?.bookings, query);
   const [creating, setCreating] = useState(false);
-  const [slotFor, setSlotFor] = useState<{ id: string; title: string } | null>(null);
+  const [slotFor, setSlotFor] = useState<{
+    id: string;
+    title: string;
+    durationMinutes: number;
+  } | null>(null);
   const [allSessionsPage, setAllSessionsPage] = useState(1);
 
   const bookings = useMemo(() => query.data?.bookings ?? [], [query.data]);
@@ -977,7 +987,7 @@ function AddSlotDrawer({
   experience,
   onClose,
 }: {
-  experience: { id: string; title: string };
+  experience: { id: string; title: string; durationMinutes: number };
   onClose: () => void;
 }) {
   const formId = useId();
@@ -1006,7 +1016,10 @@ function AddSlotDrawer({
         </Button>
       }
     >
-      <p>{experience.title}</p>
+      <p>
+        {experience.title} · Dành ít nhất {experience.durationMinutes} phút từ lúc bắt đầu đến khi
+        kết thúc.
+      </p>
       <form
         id={formId}
         className={styles.slotForm}
@@ -1019,20 +1032,8 @@ function AddSlotDrawer({
           type="date"
           required
         />
-        <Control
-          name="startTime"
-          errors={write.fields}
-          label="Bắt đầu"
-          placeholder="09:00"
-          required
-        />
-        <Control
-          name="endTime"
-          errors={write.fields}
-          label="Kết thúc"
-          placeholder="11:00"
-          required
-        />
+        <Control name="startTime" errors={write.fields} label="Bắt đầu" type="time" required />
+        <Control name="endTime" errors={write.fields} label="Kết thúc" type="time" required />
         <Control
           name="maxGuests"
           errors={write.fields}

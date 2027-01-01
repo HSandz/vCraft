@@ -14,6 +14,11 @@ export function vnDate(date: Date): string {
   return vnShift(date).toISOString().slice(0, 10);
 }
 
+/** Giờ địa phương HH:MM để so với khung giờ trên cùng một ngày lịch. */
+export function vnTime(date: Date): string {
+  return vnShift(date).toISOString().slice(11, 16);
+}
+
 /** Thời điểm cuối ngày 23:59:59.999 (giờ Việt Nam) của một ngày lịch. */
 export function vnEndOfDay(day: string): Date {
   return new Date(Date.parse(`${day}T23:59:59.999Z`) - VN_OFFSET_MS);

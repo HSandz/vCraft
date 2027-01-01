@@ -63,7 +63,7 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
       farm.product.id,
     ]);
     await ctx.database.query(
-      `UPDATE batches SET "expectedQty"=1000,"expectedUnit"='canh' WHERE id=$1`,
+      `UPDATE batches SET "expectedQty"=1000,"harvestedQty"=1000,"expectedUnit"='canh' WHERE id=$1`,
       [farm.batch.id],
     );
   });
@@ -78,7 +78,7 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     for (const who of [buyer, farm, staff, stranger]) await who.client.login(who.email);
   }
 
-  async function order(method) {
+  async function order(method, pay = true) {
     const [variant] = await ctx.database.query(
       `INSERT INTO product_variants ("productId",sku,label,unit,"retailPrice","stockQty","isSample")
        VALUES ($1,$2,'Bó','canh',100000,5,false) RETURNING id`,
@@ -102,6 +102,7 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
       paymentMethod: method,
     });
     expect(result.status, JSON.stringify(result.body)).toBe(201);
+    if (!pay) return result.body;
     if (method !== 'cod') {
       const paid = await buyer.client.post(`/api/payments/${result.body.payment.id}/simulate`);
       expect(paid.status, JSON.stringify(paid.body)).toBe(200);
@@ -269,6 +270,22 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     });
     const sent = await write(buyer.client, claim + '/submit', { version: draft.body.version });
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    const thread = await write(buyer.client, '/api/inbox', {
+      contextType: 'dispute_thread',
+      contextId: draft.body.id,
+      artisanId: farm.profileId,
+    });
+    expect(thread.status, JSON.stringify(thread.body)).toBe(201);
+    const inbox = async (viewer) =>
+      (await viewer.get('/api/inbox')).body.items.find((t) => t.id === thread.body.id);
+    expect(await inbox(stranger.client)).toBeUndefined();
+    for (const viewer of [buyer.client, staff.client, coordinator.client]) {
+      expect(await inbox(viewer)).toMatchObject({
+        contextId: draft.body.id,
+        retailDispute: true,
+        disputeStatus: 'awaiting_vendor_response',
+      });
+    }
     for (const viewer of [staff.client, farm.client]) {
       expect(await visible(viewer, 'farm')).toMatchObject({
         status: 'awaiting_vendor_response',
@@ -286,6 +303,10 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     expect((await write(staff.client, claim + '/respond', reply)).status).toBe(403);
     const accepted = await write(farm.client, claim + '/respond', reply);
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    expect(await inbox(coordinator.client)).toMatchObject({ disputeStatus: 'closed' });
+    expect((await staff.client.get('/api/inbox/' + thread.body.id)).body.thread.disputeStatus).toBe(
+      'closed',
+    );
     for (const viewer of [buyer.client, farm.client]) {
       expect(await view(viewer, o)).toMatchObject({
         status: 'completed',
@@ -436,6 +457,163 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     expect(await notified(buyer.email, o, 'retail_order.cancelled')).toBe(1);
     expect(await notified(farm.email, o, 'retail_order.cancelled')).toBe(1);
     expect(await mismatch()).toBe(0);
+  });
+
+  it('báo việc khi đủ điều kiện, thu hồi chặn cả mã cũ và điều phối xem được đúng các đơn bị ảnh hưởng', async () => {
+    const cod = await order('cod');
+    const paid = await order('vietqr');
+    const boss = await adminClient(ctx);
+    const second = await makeArtisan(ctx, boss, { name: 'Vườn cùng nhóm thanh toán' });
+    await ctx.database.query('UPDATE products SET "retailEnabled"=true WHERE id=$1', [
+      second.product.id,
+    ]);
+    const [extra] = await ctx.database.query(
+      `INSERT INTO product_variants ("productId",sku,label,unit,"retailPrice","stockQty","isSample")
+       VALUES ($1,$2,'Cúc lẻ','canh',4000,5,false) RETURNING id`,
+      [second.product.id, randomUUID()],
+    );
+    expect(
+      (await buyer.client.put('/api/cart/items', { variantId: extra.id, quantity: 1 })).status,
+    ).toBe(200);
+    const pending = await order('vietqr', false);
+    expect(pending.orders).toHaveLength(2);
+    const paths = pending.orders.map(({ id }) => '/api/retail-orders/' + id);
+    const paymentPath = '/api/payments/' + pending.payment.id;
+    const jobs = async () => (await staff.client.get('/api/my/work')).body.operations;
+    for (const sale of [cod, paid]) {
+      expect(await jobs()).toContainEqual(
+        expect.objectContaining({ id: sale.id, action: 'prepare', kind: 'retail' }),
+      );
+      expect(await notified(farm.email, sale, 'retail_order.confirmed')).toBe(1);
+      expect(await notified(staff.email, sale, 'retail_order.confirmed')).toBe(1);
+      expect(await notified(stranger.email, sale, 'retail_order.confirmed')).toBe(0);
+    }
+    await step(paid, 'prepare');
+    const dispatched = await step(paid, 'dispatch');
+    const { otp } = await view(buyer.client, paid);
+    expect(otp).toMatch(/^\d{4}$/);
+    const path = '/api/admin/batches/' + farm.batch.id;
+    const before = (await boss.get('/api/admin/batches?q=' + farm.batch.code)).body.items.find(
+      (b) => b.id === farm.batch.id,
+    );
+    expect(before.affectedRetail).toBeGreaterThanOrEqual(2);
+    expect(
+      (await boss.post(path + '/revoke', { reason: 'Đang xác minh nhật ký tại vườn.' })).status,
+    ).toBe(200);
+    for (const detail of paths) {
+      expect((await buyer.client.get(detail)).body).toMatchObject({
+        paymentBlocked: true,
+        payment: null,
+      });
+    }
+    const simulated = await buyer.client.post(paymentPath + '/simulate');
+    expect(simulated.body).toMatchObject({ refundPending: true, duplicate: false });
+    expect((await buyer.client.post(paymentPath + '/simulate')).body).toMatchObject({
+      refundPending: true,
+      duplicate: true,
+    });
+    expect((await buyer.client.get(paymentPath + '/status')).body).toMatchObject({
+      status: 'pending',
+      paymentBlocked: true,
+      reviewPending: true,
+    });
+    for (const detail of paths)
+      expect((await buyer.client.get(detail)).body.status).toBe('pending_payment');
+    expect(
+      (
+        await write(farm.client, cod.path + '/prepare', {
+          version: (await view(farm.client, cod)).version,
+        })
+      ).body.code,
+    ).toBe('BATCH_REVOKED');
+    expect(
+      (
+        await write(farm.client, paid.path + '/deliver', {
+          version: dispatched.version,
+          otp,
+          recipientName: 'Hương',
+        })
+      ).body.code,
+    ).toBe('BATCH_REVOKED');
+    expect(
+      (await write(buyer.client, paid.path + '/reissue', { version: dispatched.version })).body
+        .code,
+    ).toBe('BATCH_REVOKED');
+    expect(await jobs()).toContainEqual(
+      expect.objectContaining({ id: paid.id, action: 'revoked', state: 'issue' }),
+    );
+    const blocked = await view(buyer.client, paid);
+    expect(blocked.batchRevoked).toBe(true);
+    expect(blocked.otp).toBeUndefined();
+    expect(await notified(buyer.email, paid, 'retail_order.batch_revoked')).toBe(1);
+    const list = await boss.get('/api/admin/retail-orders?issue=revoked');
+    expect(list.body.items.map((i) => i.id)).toEqual(expect.arrayContaining([cod.id, paid.id]));
+    ctx.clock.set(new Date(Date.parse(pending.payment.expiresAt) + 100));
+    expect((await write(buyer.client, paymentPath + '/recreate', {})).body.code).toBe(
+      'BATCH_REVOKED',
+    );
+    expect((await boss.post(path + '/restore')).status).toBe(200);
+    expect((await view(buyer.client, paid)).otp).toBe(otp);
+    await step(paid, 'delivery-failed', { reason: 'Hẹn lại sau khi xác minh.' });
+    for (const sale of [cod, paid])
+      await step(sale, 'cancel', { reason: 'Vườn chưa thể giao đơn này.' });
+    await ctx.database.query("UPDATE products SET status='visible' WHERE id=$1", [farm.product.id]);
+  });
+
+  it('báo chưa nhận sau 24 giờ, nhắc điều phối đúng một lần, không tự hoàn khi đang đi', async () => {
+    const o = await order('vietqr');
+    await step(o, 'prepare');
+    const moving = await step(o, 'dispatch');
+    const report = o.path + '/report-missing',
+      ack = '/api/admin/retail-orders/' + o.id + '/acknowledge';
+    const body = { version: moving.version };
+    const limit = Date.parse(moving.expectedDeliveryEnd) + 24 * HOUR;
+    ctx.clock.set(new Date(limit));
+    await relogin();
+    expect((await write(buyer.client, report, body)).status).toBe(409);
+    ctx.clock.set(new Date(limit + 1));
+    await coordinator.client.login(coordinator.email);
+    expect((await view(buyer.client, o)).canReportMissing).toBe(true);
+    const dashboard = async () => (await buyer.client.get('/api/my/buyer-dashboard')).body;
+    expect((await dashboard()).overdueDeliveries.some((row) => row.id === o.id)).toBe(true);
+    expect((await write(stranger.client, report, body)).status).toBe(404);
+    expect((await write(farm.client, report, body)).status).toBe(404);
+    const key = randomUUID();
+    const res = await write(buyer.client, report, body, key);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await write(buyer.client, report, body, key)).body).toEqual(res.body);
+    expect((await dashboard()).overdueDeliveries.some((row) => row.id === o.id)).toBe(false);
+    expect((await write(buyer.client, report, body)).status).toBe(409);
+    const lookup = async (issue) =>
+      (
+        await coordinator.client.get(
+          '/api/admin/retail-orders?issue=' + issue + '&q=' + moving.code,
+        )
+      ).body.items;
+    expect(await lookup('missing')).toMatchObject([{ id: o.id, canAcknowledge: true }]);
+    expect(await lookup('overdue')).toMatchObject([{ id: o.id, overdue: true }]);
+    expect(await lookup('suspended')).toEqual([]);
+    expect((await write(buyer.client, ack, { version: res.body.version })).status).toBe(403);
+    await later(74);
+    await coordinator.client.login(coordinator.email);
+    await ctx.sweep();
+    await ctx.sweep();
+    const [notice] = await ctx.database.query(
+      `SELECT count(*)::int AS n FROM notifications n JOIN accounts a ON a.id=n."accountId" WHERE a.email=$1 AND n.type='retail_order.missing_reminder' AND n.link=$2`,
+      [coordinator.email, '/quan-tri/don-ban-le?tim=' + moving.code],
+    );
+    expect(notice.n).toBe(1);
+    expect(await refunds(o)).toHaveLength(0);
+    const next = await write(coordinator.client, ack, { version: res.body.version });
+    expect(next.status, JSON.stringify(next.body)).toBe(200);
+    expect((await view(buyer.client, o)).missingAcknowledgedAt).toBeTruthy();
+    expect(await lookup('missing')).toMatchObject([{ id: o.id, canAcknowledge: false }]);
+    await step(o, 'delivery-failed', { reason: 'Khách muốn hẹn giao ngày khác.' });
+    expect(await lookup('missing')).toEqual([]);
+    expect((await write(coordinator.client, ack, { version: next.body.version })).status).toBe(409);
+    expect((await step(o, 'dispatch')).reportedMissingAt).toBeNull();
+    await step(o, 'delivery-failed', { reason: 'Không thể giao lại cho khách.' });
+    await step(o, 'cancel', { reason: 'Khách đề nghị hủy và hoàn tiền.' });
   });
 
   it('quét nền tự hủy đơn trễ hẹn hơn 72 giờ, một đơn lỗi không chặn đơn khác', async () => {

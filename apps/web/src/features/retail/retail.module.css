@@ -5,6 +5,25 @@
   gap: 1rem;
   min-inline-size: 0;
 }
+.batchPrice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+  color: var(--leaf);
+  font-variant-numeric: tabular-nums;
+}
+.cartHint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.cartHint a {
+  font-weight: 600;
+  color: var(--link);
+}
+.cartHint a:hover {
+  color: var(--link-hover);
+}
 .dashboard {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }

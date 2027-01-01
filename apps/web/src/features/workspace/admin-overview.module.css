@@ -94,6 +94,13 @@
   gap: 12px;
   padding: 16px 20px 12px;
 }
+@media (max-width: 767px) {
+  .cardHead > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
 .cardBody {
   padding: 0 20px 16px;
 }
@@ -407,7 +414,7 @@
   text-decoration: none;
 }
 .periodControl > a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 .periodControl > a svg {
   width: 16px;

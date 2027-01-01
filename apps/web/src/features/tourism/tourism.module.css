@@ -1038,7 +1038,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 38px;
+  min-block-size: 44px;
   padding: 5px 11px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -1628,6 +1628,13 @@
   font-size: 15px;
   line-height: 1.35;
   color: var(--ink);
+}
+@media (max-width: 767px) {
+  :is(.priorityTitle, .historyTitle) a {
+    display: inline-flex;
+    min-block-size: 44px;
+    align-items: center;
+  }
 }
 
 .historyBadges {

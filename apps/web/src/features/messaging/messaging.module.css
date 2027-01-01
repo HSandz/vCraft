@@ -26,6 +26,32 @@
   flex: none;
 }
 
+.threadFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-block-start: 0.5rem;
+}
+
+.threadFilters button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.threadFilters button[aria-pressed='true'] {
+  background: var(--night);
+  color: var(--paper);
+  border-color: var(--night);
+  font-weight: 600;
+}
+
 .threadList,
 .messages {
   margin: 0;

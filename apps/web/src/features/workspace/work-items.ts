@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { IconName } from '../../components/icons';
 import { apiFetch } from '../../lib/api';
+import { paymentRefresh } from '../../lib/deadline';
 import { detailFromList } from '../../lib/list-navigation';
 import { date, vnDay } from '../../lib/format';
 import type { Page } from '../../lib/types';
@@ -11,7 +12,35 @@ import { formatOverdue, formatWaitTime } from './wait-time';
 
 import type { Media, Visit } from '../../lib/types';
 
+export interface FarmOperation {
+  id: string;
+  kind: 'retail' | 'shipment' | 'wholesale' | 'tour';
+  orderId?: string;
+  code: string;
+  title: string;
+  action:
+    | 'deposit'
+    | 'balance'
+    | 'revoked'
+    | 'external'
+    | 'ready'
+    | 'dispatch'
+    | 'handoff'
+    | 'check_in'
+    | 'prepare'
+    | 'missing'
+    | 'harvest'
+    | 'scheduled'
+    | 'replacement_expired'
+    | 'coordinate';
+  state: 'action' | 'waiting' | 'moving' | 'issue';
+  dueAt: string;
+  dueKind?: 'replacement' | 'commitment' | 'scheduled';
+  late: boolean;
+}
+
 export interface ArtisanWork {
+  operations?: FarmOperation[];
   today?: string;
   farm?: {
     id: string;
@@ -66,7 +95,8 @@ export interface ArtisanWork {
       orderId: string;
       code: string;
       title: string;
-      status: 'pending' | 'in_production';
+      status: 'pending' | 'in_production' | 'packed' | 'in_transit';
+      unitTotals?: { unit: string; quantity: number }[];
       quantity: number;
       unit: string | null;
       committedOn: string;
@@ -438,6 +468,15 @@ export function buildNavBadges(
     const bids = work?.awaitingBid.total ?? 0;
     const parts = (work?.allocations.total ?? 0) + (work?.reallocations.total ?? 0);
     const drafts = work?.draftBatches.total ?? 0;
+    for (const [kind, to] of [
+      ['retail', '/quan-ly/don-ban-le'],
+      ['shipment', '/giao-hang'],
+      ['tour', '/quan-ly/tham-quan'],
+    ] as const) {
+      const count =
+        work?.operations?.filter((job) => job.kind === kind && job.state !== 'waiting').length ?? 0;
+      putBadge(to, failed, count, 'accent', `${count} mục cần xử lý`);
+    }
     putBadge('/quan-ly/yeu-cau-nhan-duoc', failed, bids, 'accent', `${bids} mục cần xử lý`);
     putBadge('/quan-ly/phan-viec', failed, parts, 'accent', `${parts} mục cần xử lý`);
     putBadge('/quan-ly/lo', failed, drafts, 'accent', `${drafts} mục cần xử lý`);
@@ -516,9 +555,14 @@ export function buildArtisanOverviewTiles(
     },
     {
       label: 'Cần giao',
-      count: !isError && data ? data.allocations.total : null,
+      count:
+        !isError && data
+          ? data.allocations.total +
+            (data.operations?.filter((job) => job.state !== 'waiting' && job.kind !== 'tour')
+              .length ?? 0)
+          : null,
       error: isError,
-      to: '/quan-ly/phan-viec',
+      to: '/quan-ly?viec=giao#artisan-todo',
       icon: 'truck',
     },
     {
@@ -580,9 +624,17 @@ export function useBuyerWorkOverview(
   const userId = user?.id;
   const isMember = user?.role === 'member';
   const requestsView = isMember && view === 'requests';
-  const dashboard = useQuery({
+  const dashboard = useQuery<BuyerDashboardData>({
     queryKey: ['workspace', userId, '/api/my/buyer-dashboard'],
     enabled: isMember && view === 'dashboard',
+    refetchInterval: ({ state: { data } }) =>
+      data
+        ? paymentRefresh(
+            data.serverNow,
+            [...data.deposits, ...(data.payments ?? [])].map((p) => p.dueAt),
+            !!data.receipts?.length,
+          )
+        : false,
     queryFn: ({ signal }) => apiFetch<BuyerDashboardData>('/api/my/buyer-dashboard', { signal }),
   });
   // Dùng chung cache với huy hiệu thanh bên để số trên dashboard và thanh bên luôn khớp nhau.
@@ -599,8 +651,8 @@ export function useBuyerWorkOverview(
       tiles: dashboard.data
         ? buildBuyerDashboardTiles(dashboard.data, { turnTotal, lateTotal })
         : [],
-      error: dashboard.error,
-      retry: () => void dashboard.refetch(),
+      error: dashboard.error ?? turn.error ?? late.error,
+      retry: () => void Promise.all([dashboard.refetch(), turn.refetch(), late.refetch()]),
     };
   }
   const summary = buildBuyerOverview({ turn, inProduction, late });

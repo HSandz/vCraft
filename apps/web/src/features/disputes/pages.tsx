@@ -11,7 +11,10 @@ import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { TwoFactor } from '../auth/two-factor';
+import { TwoFactor, useFactorStatus } from '../auth/two-factor';
+import { useQueryClient } from '@tanstack/react-query';
+import { revokeFactorSession } from '../payments/factor-gate';
+import { isTwoFactorRequiredError } from '../payments/finance-rules';
 import { OrderShipments } from '../logistics/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { uploadEvidence } from '../workspace/api';
@@ -71,7 +74,8 @@ interface Claim {
   version: number;
   replacementDueAt: string | null;
   replacementStatus: 'planned' | 'in_transit' | 'delivered' | 'cancelled' | null;
-  shortRefundVnd: string;
+  allocationId: string;
+  shortRefundVnd: string | null;
 }
 interface ClaimDetail extends Claim {
   buyerPhotos: Media[];
@@ -93,6 +97,7 @@ const awaitingReplacement = (claim: Claim) =>
 
 /** Tiền khách thực nhận lại: phán quyết, nhưng không thấp hơn tiền của số chưa giao. */
 const refundTotal = (claim: Claim) => {
+  if (claim.shortRefundVnd === null) return null;
   const decided = BigInt(claim.refundVnd ?? 0);
   const short = BigInt(claim.shortRefundVnd);
   return (decided > short ? decided : short).toString();
@@ -353,8 +358,9 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
   const canSubmit = side === 'buyer' && role === 'member' && claim.status === 'draft';
   const canRespond =
     side === 'farm' && role === 'member' && claim.status === 'awaiting_vendor_response';
-  const canDecide = coordinator && claim.status === 'under_mediation';
-  const canSettle = finance && claim.status === 'resolved';
+  const refund = refundTotal(claim);
+  const canDecide = coordinator && claim.status === 'under_mediation' && refund !== null;
+  const canSettle = finance && claim.status === 'resolved' && refund !== null;
   const action = canSubmit
     ? { target: 'gui-khieu-nai', label: 'Thêm minh chứng' }
     : canRespond
@@ -432,7 +438,7 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
                     { label: 'Quyết định', value: verdicts[claim.verdict] },
                     {
                       label: 'Hoàn tiền',
-                      value: claim.refundVnd ? vnd(refundTotal(claim)) : null,
+                      value: claim.refundVnd && refund !== null ? vnd(refund) : null,
                     },
                     { label: 'Ghi chú', value: claim.verdictNote, wide: true },
                   ]
@@ -442,6 +448,12 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         </>
       }
     >
+      {refund === null && (
+        <Notice tone="warning" title="Cần đối chiếu phần giao thiếu">
+          Chứng từ cũ chưa xác định số đã giao của từng mặt hàng. Ban điều phối và tài chính cần
+          kiểm tra trước khi xác định tiền hoàn.
+        </Notice>
+      )}
       <ClaimSections
         panel={workspace.panel}
         heading="Nội dung khiếu nại"
@@ -453,7 +465,10 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
                 context={{ contextType: 'dispute_thread', contextId: claim.id }}
               />
             )}
-            <ActionLink tone="secondary" to={`${orderLink}/${claim.orderId}`}>
+            <ActionLink
+              tone="secondary"
+              to={`${orderLink}/${claim.orderId}#phan-${claim.allocationId}`}
+            >
               Xem đơn hàng
             </ActionLink>
           </>
@@ -489,7 +504,7 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
             confirm={
               claim.verdict === 'replacement'
                 ? 'Tạo chuyến giao bù, nhà vườn có 48 giờ để giao; tiền vẫn được giữ ký quỹ. Quá hạn thì chuyến bị hủy và khiếu nại được mở lại.'
-                : `Hoàn ${vnd(refundTotal(claim))} cho khách mua và giải ngân phần còn lại của ${vnd(claim.subtotalVnd)} cho nhà vườn. Không hoàn tác được.`
+                : `Hoàn ${vnd(refund)} cho khách mua. Phần còn lại của ${vnd(claim.subtotalVnd)} được giải ngân cho nhà vườn sau phí sàn. Không hoàn tác được.`
             }
           />
         </section>
@@ -529,29 +544,54 @@ function ReviewDraft({ claim }: { claim: ClaimDetail }) {
 }
 function Respond({ claim }: { claim: ClaimDetail }) {
   const [action, setAction] = useState('contest');
+  const client = useQueryClient();
+  const factor = useFactorStatus();
   const send = useWrite(async (values: FormData) => {
     if (action === 'contest')
       await uploadEvidence('dispute-vendor', claim.id, evidenceFiles(values, 'photos'));
-    return respondToDispute(claim.id, {
-      version: claim.version,
-      action,
-      response: values.get('response'),
-    });
+    try {
+      return await respondToDispute(claim.id, {
+        version: claim.version,
+        action,
+        response: values.get('response'),
+      });
+    } catch (error) {
+      if (isTwoFactorRequiredError(error)) revokeFactorSession(client);
+      throw error;
+    }
   });
+  const expired = isTwoFactorRequiredError(send.error);
+  const needsVerification =
+    action === 'accept' && !factor.data?.verified && (factor.data?.enabled || expired);
   return (
     <section id="phan-hoi" className={`${workspace.panel} ${workspace.announce}`} tabIndex={-1}>
       <h2>Phản hồi của nhà vườn</h2>
-      <form onSubmit={(event) => send.submit(event, new FormData(event.currentTarget))}>
+      <form
+        id="phan-hoi-vuon"
+        onSubmit={(event) => {
+          if (needsVerification) {
+            event.preventDefault();
+            return;
+          }
+          send.submit(event, new FormData(event.currentTarget));
+        }}
+      >
         <Control
           name="action"
           label="Cách xử lý"
           as="select"
           errors={send.fields}
           value={action}
-          onChange={(event) => setAction(event.target.value)}
+          disabled={send.isPending}
+          onChange={(event) => {
+            send.reset();
+            setAction(event.target.value);
+          }}
         >
           <option value="contest">Phản hồi kèm ảnh đối chứng</option>
-          <option value="accept">Chấp nhận yêu cầu của khách</option>
+          {claim.shortRefundVnd !== null && (
+            <option value="accept">Chấp nhận yêu cầu của khách</option>
+          )}
         </Control>
         <Control
           name="response"
@@ -570,9 +610,21 @@ function Respond({ claim }: { claim: ClaimDetail }) {
             required={!claim.vendorPhotos.length && !send.error}
           />
         )}
-        <Feedback error={send.error} />
-        <Button disabled={send.isPending}>Gửi phản hồi</Button>
+        {!expired && <Feedback error={send.error} />}
       </form>
+      {needsVerification ? (
+        <>
+          <p role={expired ? 'alert' : undefined}>
+            {expired && 'Phiên xác thực đã hết hạn. '}Xác thực hai bước để chấp nhận yêu cầu. Kiểm
+            tra lại nội dung rồi bấm Gửi phản hồi.
+          </p>
+          <TwoFactor inline />
+        </>
+      ) : (
+        <Button form="phan-hoi-vuon" type="submit" busy={send.isPending}>
+          Gửi phản hồi
+        </Button>
+      )}
     </section>
   );
 }
@@ -592,7 +644,7 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
     <section id="quyet-dinh" className={`${workspace.panel} ${workspace.announce}`} tabIndex={-1}>
       <h2>Quyết định hòa giải</h2>
       {claim.replacementDueAt && <p>Lần giao bù đã quá hạn, chỉ còn hoàn tiền hoặc bác.</p>}
-      {claim.shortRefundVnd !== '0' && (
+      {claim.shortRefundVnd !== null && claim.shortRefundVnd !== '0' && (
         <p>
           Phần này đã chốt giao thiếu: khách được hoàn ít nhất {vnd(claim.shortRefundVnd)} dù quyết
           định thế nào.

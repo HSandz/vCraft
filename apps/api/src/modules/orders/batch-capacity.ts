@@ -2,9 +2,13 @@ import { In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { conflict, invalid } from '../../common/http.js';
 import { Product } from '../catalog/catalog.entities.js';
+import { acceptsNewOrders, readyForDelivery } from '../traceability/batch-rules.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import { RfqLineItem } from '../quotations/quotation-lines.entities.js';
-import { Allocation, AllocationBatch } from './order.entities.js';
+import { Allocation, AllocationBatch, Order } from './order.entities.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { sourceTotals, sourcedLines } from './delivery-items.js';
+import { assertHarvest } from './delivery-readiness.js';
 
 export interface BatchLinkRequest {
   batchId: string;
@@ -31,9 +35,7 @@ export async function lockBatchesOrdered(
 function assertContractLots(allocation: Allocation, items: BatchLinkRequest[]) {
   const lines = allocation.contractSnapshot?.lines;
   if (!lines) return;
-  const required = new Map<string, number>();
-  for (const line of lines)
-    if (line.batchId) required.set(line.batchId, (required.get(line.batchId) ?? 0) + line.quantity);
+  const required = sourceTotals(allocation);
   if (
     items.length !== required.size ||
     items.some((i) => required.get(i.batchId) !== i.allocatedQty)
@@ -47,47 +49,76 @@ async function checkLotUnits(
   manager: EntityManager,
   allocation: Allocation,
   locked: Map<string, Batch>,
+  selected: BatchLinkRequest[],
+  recordSale = false,
 ) {
-  const lines = allocation.contractSnapshot?.lines?.filter((line) => line.batchId);
-  if (!lines?.length) return;
-  // Không còn lô nào để kiểm tra: để vòng lặp bên dưới báo lệch lô (`IN ()` rỗng không hợp lệ).
-  const rows =
-    locked.size === 0
-      ? []
-      : await manager
-          .getRepository(Batch)
-          .createQueryBuilder('b')
-          .innerJoin(Product, 'p', 'p.id = b.productId')
-          .select('b.id', 'id')
-          .addSelect('COALESCE(b.expectedUnit, p.unit)', 'unit')
-          .addSelect('p.categoryId', 'categoryId')
-          .where('b.id IN (:...batchIds)', { batchIds: [...locked.keys()] })
-          .orderBy('p.id', 'ASC')
-          .setLock('pessimistic_read', undefined, ['p'])
-          .getRawMany<{ id: string; unit: string; categoryId: string }>();
+  const lines = sourcedLines(allocation);
+  const productIds = new Set([...locked.values()].map((batch) => batch.productId));
+  if (recordSale) {
+    for (const line of lines) if (!line.batchId && line.productId) productIds.add(line.productId);
+  }
+  // Hai chuyến có thể xuất từ hai lô cùng sản phẩm. Khóa ghi ngay từ đầu
+  // khi cộng số bán để cả hai không cùng nâng khóa đọc lên khóa ghi.
+  const products = productIds.size
+    ? await manager
+        .createQueryBuilder(Product, 'p')
+        .select(['p.id', 'p.categoryId', 'p.unit'])
+        .where('p.id IN (:...ids)', { ids: [...productIds] })
+        .andWhere('p.artisanId = :artisanId', { artisanId: allocation.artisanId })
+        .orderBy('p.id', 'ASC')
+        .setLock(recordSale ? 'pessimistic_write' : 'pessimistic_read')
+        .getMany()
+    : [];
+  if (!selected.length) return;
+  const byId = new Map(products.map((product) => [product.id, product]));
+  function matches(batchId: string, categoryId: string | null | undefined, unit: string | null) {
+    const batch = locked.get(batchId);
+    const product = batch && byId.get(batch.productId);
+    return (
+      product && product.categoryId === categoryId && (batch.expectedUnit ?? product.unit) === unit
+    );
+  }
+  if (!allocation.contractSnapshot?.lines) {
+    const request = await manager
+      .createQueryBuilder(QuotationRequest, 'q')
+      .innerJoin(Order, 'o', 'o.requestId = q.id')
+      .where('o.id = :id', { id: allocation.orderId })
+      .getOneOrFail();
+    for (const link of selected) {
+      if (!matches(link.batchId, request.categoryId, request.unit))
+        throw conflict(
+          'Chỉ chọn lô đúng loại hoa và đơn vị của yêu cầu đã chốt.',
+          'CONTRACT_BATCH_MISMATCH',
+        );
+    }
+    return;
+  }
   const requested = await manager.getRepository(RfqLineItem).find({
     select: { id: true, categoryId: true },
     where: { id: In(lines.map((l) => l.rfqLineItemId)) },
   });
   for (const line of lines) {
-    const row = rows.find((r) => r.id === line.batchId);
-    if (
-      !row ||
-      row.unit !== line.unit ||
-      row.categoryId !== requested.find((r) => r.id === line.rfqLineItemId)?.categoryId
-    )
+    if (!line.batchId) continue;
+    const categoryId = requested.find((r) => r.id === line.rfqLineItemId)?.categoryId;
+    if (!matches(line.batchId, categoryId, line.unit))
       throw conflict('Lô đã đổi đơn vị hoặc loại hoa so với chào giá.', 'CONTRACT_BATCH_MISMATCH');
   }
 }
-export async function checkPackingLots(manager: EntityManager, allocation: Allocation) {
-  if (!allocation.contractSnapshot?.lines) return;
+/** Kiểm lại trên dữ liệu đã khóa, kể cả khi đang giao. Chỉ lô không theo dõi sản lượng được phép chỉ truy xuất. */
+export async function checkPackingLots(
+  manager: EntityManager,
+  allocation: Allocation,
+  { needed = allocation.quantity, recordSale = false } = {},
+) {
   const links = await manager.findBy(AllocationBatch, { allocationId: allocation.id });
   assertContractLots(allocation, links);
   const locked = await lockBatchesOrdered(
     manager,
     links.map((l) => l.batchId),
   );
-  await checkLotUnits(manager, allocation, locked);
+  await checkLotUnits(manager, allocation, locked, links, recordSale);
+  let held = 0,
+    tracked = false;
   for (const link of links) {
     const b = locked.get(link.batchId);
     if (
@@ -96,14 +127,27 @@ export async function checkPackingLots(manager: EntityManager, allocation: Alloc
       !['published', 'closed'].includes(b.status) ||
       b.reservedQty - b.deliveredQty < link.allocatedQty
     )
-      throw conflict('Lô đã chọn không còn đủ hàng hoặc đã thu hồi.', 'CONTRACT_BATCH_MISMATCH');
+      throw conflict(
+        'Lô đã chọn đã bị thu hồi hoặc không còn đủ lượng giữ. Liên hệ điều phối trước khi xuất hàng.',
+        'CONTRACT_BATCH_MISMATCH',
+      );
+    if ((b.harvestedQty ?? b.expectedQty) !== null || link.allocatedQty > 0) tracked = true;
+    held += link.allocatedQty;
   }
+  if (!allocation.contractSnapshot?.lines && tracked && held < needed)
+    throw conflict(
+      `Đang giữ ${held}/${needed}. Hãy chọn thêm lô đủ số lượng trước khi đóng gói.`,
+      'INSUFFICIENT_BATCH_CAPACITY',
+      { allocatedQty: held, requestedQty: needed },
+    );
+  return { links, locked };
 }
 export async function applyBatchLinks(
   manager: EntityManager,
   allocation: Allocation,
   artisanId: string,
   items: BatchLinkRequest[],
+  today: string,
 ): Promise<void> {
   assertContractLots(allocation, items);
   const totalRequested = items.reduce((sum, item) => sum + item.allocatedQty, 0);
@@ -121,18 +165,20 @@ export async function applyBatchLinks(
   const newMap = new Map(items.map((item) => [item.batchId, item.allocatedQty]));
   const unionIds = [...new Set([...oldMap.keys(), ...newMap.keys()])];
   const locked = await lockBatchesOrdered(manager, unionIds);
-  await checkLotUnits(manager, allocation, locked);
 
   for (const item of items) {
     const batch = locked.get(item.batchId);
-    if (
-      !batch ||
-      batch.artisanId !== artisanId ||
-      !['published', 'closed'].includes(batch.status)
-    ) {
+    if (!batch || batch.artisanId !== artisanId || !['published', 'closed'].includes(batch.status))
       throw invalid({ batchIds: ['Chỉ liên kết được lô đã công bố của chính bạn.'] });
-    }
+    if (
+      (!oldMap.has(batch.id) || item.allocatedQty > (oldMap.get(batch.id) ?? 0)) &&
+      !acceptsNewOrders(batch, today)
+    )
+      throw conflict('Lô đã ngừng nhận đơn mới. Chọn lô đang bán.', 'BATCH_NOT_FOR_SALE');
+    if (item.allocatedQty > 0 && !readyForDelivery(batch, allocation.committedOn))
+      throw conflict('Lô dự kiến thu hoạch sau ngày đã hẹn giao.', 'BATCH_NOT_READY');
   }
+  await checkLotUnits(manager, allocation, locked, items);
 
   const batchRepo = manager.getRepository(Batch);
   for (const id of unionIds) {
@@ -233,67 +279,62 @@ export async function trimBatchLinksToQuantity(
 
 export async function recordBatchDelivery(
   manager: EntityManager,
-  allocationId: string,
+  allocation: Allocation,
   deliveredQty: number,
   fallbackProductId: string | null,
-  allocation?: Allocation,
+  checked?: Awaited<ReturnType<typeof checkPackingLots>>,
 ): Promise<void> {
+  const allocationId = allocation.id;
   const linkRepo = manager.getRepository(AllocationBatch);
-  const links = await linkRepo.find({ where: { allocationId }, order: { batchId: 'ASC' } });
-  if (allocation) assertContractLots(allocation, links);
+  const { links, locked } =
+    checked ??
+    (await checkPackingLots(manager, allocation, { needed: deliveredQty, recordSale: true }));
   const soldByProduct = new Map<string, number>();
 
-  const locked = await lockBatchesOrdered(
-    manager,
-    links.map((link) => link.batchId),
-  );
+  // Đơn cũ ghi nhận giao trực tiếp, không đi qua thao tác xuất chuyến.
+  if (allocation.deliveredOn)
+    assertHarvest(allocation, locked, allocation.deliveredItems, allocation.deliveredOn);
   // Liên kết chỉ để truy xuất từ dữ liệu cũ không ghi vào sổ sản lượng.
   const tracked = links.filter((link) => {
     const batch = locked.get(link.batchId);
     return link.allocatedQty > 0 || (batch && (batch.harvestedQty ?? batch.expectedQty) !== null);
   });
-  const breakdown = allocation?.contractSnapshot?.lines;
-  const linkedQty = tracked.reduce((sum, link) => sum + link.allocatedQty, 0);
-  let fromBatches = deliveredQty;
-  // Chốt giao thiếu: phần đặt từ sản phẩm không theo lô vẫn có thể bù cho số đã giao.
-  if (breakdown && deliveredQty < allocation.quantity)
-    fromBatches = Math.min(deliveredQty, linkedQty);
-  if (breakdown && deliveredQty === allocation.quantity) {
-    fromBatches = linkedQty;
-    const directProducts = new Map<string, number>();
+  const breakdown = sourcedLines(allocation);
+  const bySource = new Map(allocation.deliveredItems?.map((item) => [item.refId, item.quantity]));
+  const byBatch = new Map<string, number>();
+  if (breakdown.length) {
     for (const line of breakdown) {
-      if (line.productId && !line.batchId)
-        directProducts.set(
-          line.productId,
-          (directProducts.get(line.productId) ?? 0) + line.quantity,
-        );
+      const count =
+        deliveredQty === allocation.quantity
+          ? line.quantity
+          : breakdown.length === 1
+            ? deliveredQty
+            : (bySource.get(line.rfqLineItemId) ?? 0);
+      if (line.batchId) byBatch.set(line.batchId, (byBatch.get(line.batchId) ?? 0) + count);
+      else if (line.productId)
+        soldByProduct.set(line.productId, (soldByProduct.get(line.productId) ?? 0) + count);
     }
-    const products = directProducts.size
-      ? await manager.findBy(Product, {
-          id: In([...directProducts.keys()]),
-          artisanId: allocation.artisanId,
-        })
-      : [];
-    for (const product of products) soldByProduct.set(product.id, directProducts.get(product.id)!);
-  }
-  if (tracked.length > 0) {
-    const totalAllocated = tracked.reduce((sum, link) => sum + link.allocatedQty, 0);
-    if (fromBatches > totalAllocated) {
-      throw conflict(
-        'Số lượng giao vượt số lượng đã giữ chỗ theo lô.',
-        'INSUFFICIENT_BATCH_CAPACITY',
-        {
-          allocatedQty: totalAllocated,
-          requestedQty: fromBatches,
-        },
+  } else {
+    for (const link of tracked) {
+      if (tracked.length > 1 && deliveredQty < allocation.quantity && !allocation.deliveredItems)
+        throw conflict('Cần xác nhận số đã giao của từng lô.', 'DELIVERY_ITEMS_REQUIRED');
+      byBatch.set(
+        link.batchId,
+        tracked.length === 1
+          ? deliveredQty
+          : deliveredQty === allocation.quantity
+            ? link.allocatedQty
+            : (bySource.get(link.batchId) ?? 0),
       );
     }
-
-    let remaining = fromBatches;
+  }
+  if (tracked.length > 0) {
     for (const link of tracked) {
       const batch = locked.get(link.batchId);
       if (!batch || link.allocatedQty === 0) continue;
-      const used = Math.min(link.allocatedQty, remaining);
+      const used = byBatch.get(link.batchId) ?? 0;
+      if (used > link.allocatedQty || used < 0)
+        throw conflict('Số giao vượt lượng đã giữ của lô.', 'INSUFFICIENT_BATCH_CAPACITY');
       const reserved = batch.reservedQty - (link.allocatedQty - used);
       const delivered = batch.deliveredQty + used;
       const capacity = batch.harvestedQty ?? batch.expectedQty ?? 0;
@@ -306,23 +347,20 @@ export async function recordBatchDelivery(
           },
         );
       }
-      remaining -= used;
       await manager.update(Batch, batch.id, { deliveredQty: delivered, reservedQty: reserved });
       await linkRepo.update({ allocationId, batchId: batch.id }, { allocatedQty: used });
       soldByProduct.set(batch.productId, (soldByProduct.get(batch.productId) ?? 0) + used);
     }
-  } else if (fallbackProductId && !breakdown) {
+  } else if (fallbackProductId && !breakdown.length) {
     soldByProduct.set(fallbackProductId, deliveredQty);
   }
 
-  if (soldByProduct.size > 0) {
-    const productIds = [...soldByProduct.keys()];
-    const existingProducts = await manager.getRepository(Product).findBy({ id: In(productIds) });
-    for (const product of existingProducts) {
-      const add = soldByProduct.get(product.id) ?? 0;
-      if (add > 0) {
-        await manager.getRepository(Product).increment({ id: product.id }, 'totalSold', add);
-      }
-    }
+  // Sản phẩm tham chiếu có thể thuộc vườn khác. Chỉ cộng số bán cho vườn thực hiện.
+  for (const id of [...soldByProduct.keys()].sort()) {
+    const add = soldByProduct.get(id)!;
+    if (add > 0)
+      await manager
+        .getRepository(Product)
+        .increment({ id, artisanId: allocation.artisanId }, 'totalSold', add);
   }
 }

@@ -144,6 +144,9 @@
   font-size: 13px;
 }
 .todoLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--night);
   font-weight: 600;
   text-decoration: none;

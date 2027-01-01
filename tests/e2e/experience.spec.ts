@@ -106,6 +106,22 @@ test('Tìm tên vườn không dấu giữ bộ lọc giữa bản đồ và dan
     await page.getByRole('radio', { name: 'Danh sách', exact: true }).check();
   await expect(search).toHaveValue(name);
   await expect(page.getByRole('button', { name: /Xem ghim$/ })).toHaveCount(1);
+  const garden = page.getByRole('button', { name: /Xem ghim$/ });
+  await garden.click();
+  await page.getByRole('link', { name: 'Xem hồ sơ', exact: true }).click();
+  await expect(page).toHaveURL(/\/nha-vuon\//);
+  await page.goBack();
+  await page.getByRole('button', { name: 'Đóng chi tiết nhà vườn' }).click();
+  await expect(search).toHaveValue(name);
+  await expect(garden).toBeFocused();
+  await expect(garden).toBeInViewport();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('radio', { name: 'Bản đồ', exact: true }).check();
+  for (const control of ['in', 'out']) {
+    const size = await page.locator('.leaflet-control-zoom-' + control).boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(44);
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test('Lịch tuần giữ đúng khung giờ qua đăng nhập và cảnh báo nếu khung không còn mở', async ({
@@ -193,6 +209,16 @@ test('Màn hình 320 px giữ menu và các kênh trong khung nhìn', async ({ p
   await page.getByRole('button', { name: 'Mua lẻ', exact: true }).click();
   await expect(page).toHaveURL(/kenh=retail/);
   await expect(page.locator('article').first()).toBeVisible();
+  for (const card of [page.locator('article').first(), page.locator('article').nth(1)]) {
+    const farm = card.locator('a[href^="/nha-vuon/"]').first();
+    const flower = card.locator('h2 a, h3 a').first();
+    await expect(farm).toBeVisible();
+    await expect(flower).toBeVisible();
+    const a = (await farm.boundingBox())!;
+    const b = (await flower.boundingBox())!;
+    expect(Math.min(a.height, b.height)).toBeGreaterThanOrEqual(44);
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -247,6 +273,12 @@ test('Thanh bên giữ lựa chọn, hộp thư lọc tên không dấu và cài
   await expectCenteredIcon(expand);
   await expand.click();
   const search = page.getByRole('searchbox', { name: 'Tìm hội thoại' });
+  const filters = page.getByRole('group', { name: 'Lọc hội thoại' });
+  await filters.getByRole('button', { name: 'Chưa đọc' }).click();
+  await expect(page).toHaveURL(/loc=chua-doc/);
+  await filters.getByRole('button', { name: 'Đang tranh chấp' }).click();
+  await expect(page).toHaveURL(/loc=tranh-chap/);
+  await filters.getByRole('button', { name: 'Tất cả' }).click();
   await search.fill('khong co ket qua 999');
   await expect(page.getByText(/Không tìm thấy hội thoại/)).toBeVisible();
   await search.fill('vuon cuc');

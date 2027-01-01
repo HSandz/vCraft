@@ -45,6 +45,8 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
+Khi dựng tình huống giao hàng, [bộ bổ sung giao dịch demo](../apps/api/src/database/seed/enrichment-transactions.ts) chọn lô cùng loại hoa, cùng đơn vị, còn nhận đơn và đủ tồn khả dụng. Lô giao ngay phải có thể thu ở ngày chạy tình huống. Với phần hẹn giao sau, hệ thống xét ngày cam kết. Thứ tự chọn có thêm mã lô để hai lô tạo cùng lúc không làm thay đổi kết quả giữa các lượt dựng dữ liệu.
+
 Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, kể cả chân trang gọn của khu làm việc. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **405 ảnh minh họa AI Sunburst** (`309` ảnh `seed`, `80` ảnh `brand` trong đó `64` ảnh có trang dùng được xuất thành `155` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò                                           | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                                                                           |
@@ -75,6 +77,8 @@ Cả `--demo` và `--refresh-demo` dựng thêm ba việc đang chờ Ban quản
 Cột `createdAt` do CSDL tự điền không theo đồng hồ của ứng dụng, nên trong lúc dựng giao dịch cũ (kể cả các lượt tham quan quá khứ của `--refresh-demo`) [seed-clock.ts](../apps/api/src/database/seed/seed-clock.ts) gắn một subscriber điền giờ đồng hồ seed khi chèn dòng mới. Không sửa bút toán đã có, không đổi schema. Bước này thêm khoảng 6 giây (đo trên CSDL cục bộ). CSDL demo đã nạp trước đó không tự có lịch sử; cần nạp lại bằng `--demo --force`. Số tiền đơn bán lẻ có thể lệch nhẹ giữa các lần nạp vì tập mặt hàng bán lẻ của seed nền thay đổi.
 
 ### Bộ trình diễn đầy đủ (`--showcase`)
+
+Các [kịch bản bán lẻ](../apps/api/src/database/seed/showcase/retail.ts) chọn lô còn nhận đơn và đủ sản lượng theo đồng hồ mô phỏng, gửi ngày giao của giỏ và tính ngày xuất theo giờ chốt. [Đơn sỉ](../apps/api/src/database/seed/showcase/wholesale.ts) chỉ liên kết lô tương thích. [Lượt đón mẫu](../apps/api/src/database/seed/showcase/live.ts) tính giờ kết thúc từ thời lượng trải nghiệm. Khi kiểm tra dữ liệu mới, xem thông báo cuối phần dựng lịch sử. Dòng có dấu `!` và thông báo câu chuyện dừng sớm cho biết tình huống chưa chạy hết, kể cả khi lệnh chụp ảnh tiếp tục. Dùng CSDL E2E tách biệt để kiểm tra lại từ đầu.
 
 `npm run db:seed -- --showcase` thêm vào CSDL đã có bộ demo khoảng 50 khách, 4 vườn mới và 13 tháng giao dịch, để mọi màn hình của mọi vai trò có dữ liệu ở đủ trạng thái và mốc thời gian. Mã nằm ở [showcase/](../apps/api/src/database/seed/showcase/), marker `demo-showcase-v1`, chạy lại thì bỏ qua. Cần khoảng 3 phút và 270 MB ảnh.
 
@@ -710,6 +714,12 @@ Chạy `npm run db:migrate` trước khi khởi động API. Seed demo đầy đ
 - Sandbox thanh toán phát sự kiện đối soát test. Triển khai thực tế cần biến cấu hình cổng tương ứng và proxy hỗ trợ SSE. Xem [bán lẻ](features/retail.md), [hộp thư](features/messaging.md) và [thanh toán](features/payments.md).
 
 Các ca đảo migration và kiểm tra thu hẹp cột định giá dựng CSDL tạm dưới cùng máy chủ PostgreSQL kiểm thử. Dữ liệu bán lẻ và bút toán của ca nghiệp vụ được giữ riêng khỏi ca đảo migration. Ca hạ schema chạy trên CSDL tách riêng để kiểm chứng migration đảo được khi không có dữ liệu vượt phạm vi schema cũ.
+
+## Kiểm tra hợp đồng API và giao dịch
+
+[Đặc tả OpenAPI](openapi.json) mô tả các tuyến chính, gồm tổng quan, lô, giỏ, giao hàng và thanh toán. Khi thay đổi hợp đồng, đối chiếu phương thức và đường dẫn tại controller với [nguồn sinh đặc tả](../apps/api/src/infrastructure/openapi.ts), sau đó chạy `npm run openapi:generate` và xem lại phần thay đổi trong JSON. Với thao tác yêu cầu `Idempotency-Key`, dùng UUID v4 mới cho một ý định mới, gửi lại cùng khóa và cùng nội dung khi thử lại sau mất kết nối.
+
+[Kiểm thử hợp đồng](../tests/integration/commercial-phase4.test.mjs) kiểm tra các đường dẫn đại diện. Chạy riêng bằng `npm run test:integration -- tests/integration/commercial-phase4.test.mjs`. Kiểm thử hành vi ở [giữ nguồn và giao thiếu](../tests/integration/delivery-details.test.mjs), [ngày hẹn lẻ](../tests/integration/retail-promises.test.mjs), [cấp lại mã](../tests/integration/sepay-payments.test.mjs) và [giao bù](../tests/integration/wholesale-recovery.test.mjs) dùng CSDL kiểm thử riêng theo hướng dẫn trên. Đặc tả chưa bao phủ toàn bộ phương thức của các controller.
 
 ## Chạy và kiểm tra Phase 4
 

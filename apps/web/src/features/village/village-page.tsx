@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { date, vnDay } from '../../lib/format';
 import { Carousel } from '../../components/carousel';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
@@ -16,7 +17,7 @@ import {
   VILLAGE_SPECIALTIES,
   VILLAGE_TIMELINE,
 } from './village-content';
-import { DAY_TIMELINE, VILLAGE_MOMENTS, oncePerStage } from './moments';
+import { DAY_TIMELINE, VILLAGE_MOMENTS, journalHighlights } from './moments';
 import styles from './village.module.css';
 
 interface ReturnOrigin {
@@ -71,11 +72,17 @@ function CitationRefs({
 export function VillagePage() {
   useHeroHeader();
   const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
-  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedMonth = Number(params.get('thang'));
   const [returnOrigin, setReturnOrigin] = useState<ReturnOrigin | null>(null);
-  const currentMonth = home.data?.seasonal.month ?? new Date().getMonth() + 1;
-  const activeMonth = selectedMonth ?? currentMonth;
-  const moments = oncePerStage(home.data?.moments ?? []);
+  const currentMonth = home.data?.seasonal.month ?? Number(vnDay(new Date()).slice(5, 7));
+  const activeMonth =
+    Number.isInteger(selectedMonth) && selectedMonth > 0 && selectedMonth <= 12
+      ? selectedMonth
+      : currentMonth;
+  const selectedFlowers =
+    home.data?.seasonCalendar.filter((entry) => entry.months.includes(activeMonth)) ?? [];
+  const moments = journalHighlights(home.data?.moments ?? []);
 
   const scrollAndFocus = (elementId: string) => {
     const el = document.getElementById(elementId);
@@ -319,31 +326,89 @@ export function VillagePage() {
               entries={home.data.seasonCalendar}
               month={activeMonth}
               currentMonth={currentMonth}
-              onChange={setSelectedMonth}
-            />
-            <p>
-              <MoreLink to={`/hoa?thang=${activeMonth}`}>
-                Xem tất cả hoa nở trong tháng {activeMonth}
-              </MoreLink>
-            </p>
+              onChange={(month) => {
+                const next = new URLSearchParams(params);
+                next.set('thang', String(month));
+                setParams(next, { replace: true, preventScrollReset: true });
+              }}
+            >
+              <div className={styles.seasonResult}>
+                <h3 aria-live="polite" aria-atomic="true">
+                  Thường có vào tháng {activeMonth}
+                </h3>
+                {selectedFlowers.length ? (
+                  <ul aria-label={`Hoa tháng ${activeMonth}`}>
+                    {selectedFlowers.map((flower) => (
+                      <li key={flower.slug}>
+                        <Link
+                          to={`/hoa?phan-loai=${encodeURIComponent(flower.slug)}&thang=${activeMonth}`}
+                        >
+                          {flower.name}
+                          {flower.openLotMonths?.includes(activeMonth) && (
+                            <small>Có lô nhận đơn hôm nay</small>
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Chưa có vườn khai mùa hoa tháng này.</p>
+                )}
+                <p>
+                  Lịch theo mùa vườn khai báo.{' '}
+                  {home.data.seasonAsOf && (
+                    <>
+                      Tình trạng nhận đơn ngày{' '}
+                      <time dateTime={home.data.seasonAsOf}>{date(home.data.seasonAsOf)}</time>
+                      .{' '}
+                    </>
+                  )}
+                  Hỏi vườn khi cần giao vào ngày khác.
+                </p>
+                <div className={styles.seasonLinks}>
+                  <MoreLink to={selectedFlowers.length ? `/hoa?thang=${activeMonth}` : '/hoa'}>
+                    {selectedFlowers.length ? `Xem chợ hoa tháng ${activeMonth}` : 'Xem tất cả hoa'}
+                  </MoreLink>
+                  {selectedFlowers.length > 0 && (
+                    <MoreLink to={`/nha-vuon?thang=${activeMonth}`}>
+                      Xem các vườn có hoa tháng {activeMonth}
+                    </MoreLink>
+                  )}
+                </div>
+              </div>
+            </SeasonWheel>
           </>
         )}
       </section>
 
       <section className={`${styles.wrap} ${styles.section} ${styles.gallerySection} reveal`}>
-        <h2 id="nhat-ky">Khoảnh khắc nhật ký tại ruộng</h2>
-        {moments.length ? (
-          <div className={styles.galleryGrid}>
-            {moments.slice(0, 4).map((m) => (
-              <figure key={m.id} className={styles.galleryCard}>
-                <Link to={`/lo/${m.batchCode}`} className={styles.galleryThumb}>
-                  <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 92vw, 24vw" />
-                </Link>
-                <figcaption>
-                  <strong>{m.stage}</strong>
+        <h2 id="nhat-ky">Nhật ký mới từ các vườn</h2>
+        {home.isPending ? (
+          <p>Đang tải ảnh nhật ký…</p>
+        ) : home.isError ? (
+          <ErrorState error={home.error} retry={() => void home.refetch()} />
+        ) : moments.length ? (
+          <div className={styles.galleryGrid} data-count={moments.length}>
+            {moments.map((m) => (
+              <Link key={m.id} to={`/lo/${m.batchCode}`} className={styles.galleryCard}>
+                <div className={styles.galleryThumb}>
+                  <Photo
+                    media={m.media}
+                    alt=""
+                    sizes={
+                      moments.length <= 2
+                        ? '(max-width: 767px) 92vw, 44vw'
+                        : '(max-width: 600px) 92vw, (max-width: 900px) 45vw, 26vw'
+                    }
+                  />
+                </div>
+                <div className={styles.galleryCaption}>
                   <small>{m.artisanName}</small>
-                </figcaption>
-              </figure>
+                  <strong>{m.stage}</strong>
+                  <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
+                  <span>Xem nhật ký lô {m.batchCode}</span>
+                </div>
+              </Link>
             ))}
           </div>
         ) : (

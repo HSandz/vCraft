@@ -66,10 +66,36 @@ export const DAY_TIMELINE = [
 ] as const;
 
 /**
- * Các lứa cùng công đoạn thường dùng ảnh giống nhau; mỗi công đoạn chỉ hiện một khung trên một trang.
+ * Lấy mốc đại diện của từng công đoạn trước khi bổ sung ảnh của các vườn khác.
  * API trả mốc mới nhất trước, nên giữ mốc gặp đầu tiên.
  */
 export function oncePerStage<T extends { stage: string }>(moments: T[]): T[] {
   const stages = new Set<string>();
   return moments.filter((moment) => !stages.has(moment.stage) && stages.add(moment.stage));
+}
+
+export function journalHighlights<
+  T extends { stage: string; id: string; batchCode: string; artisanSlug: string },
+>(moments: T[]) {
+  const images = new Set<string>();
+  const batches = new Set<string>();
+  const unique = moments.filter((m) => {
+    if (images.has(m.id) || batches.has(m.batchCode)) return false;
+    batches.add(m.batchCode);
+    images.add(m.id);
+    return true;
+  });
+  const result = oncePerStage(unique).slice(0, 4);
+  const farms = new Set(result.map((m) => m.artisanSlug));
+  for (const m of unique) {
+    if (result.length === 4) break;
+    if (farms.has(m.artisanSlug)) continue;
+    farms.add(m.artisanSlug);
+    result.push(m);
+  }
+  for (const m of unique) {
+    if (result.length === 4) break;
+    if (!result.includes(m)) result.push(m);
+  }
+  return result;
 }

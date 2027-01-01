@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Email } from '../../components/email';
 import { FactList } from '../../components/fact-list';
-import { Button } from '../../components/ui';
+import { Button, ConfirmDialog } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
 import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import styles from '../workspace/workspace.module.css';
@@ -156,25 +156,31 @@ export function BuyerSplitMatrix({
     }
     setEntered(next);
   };
+  const [review, setReview] = useState<{ snapshot: string; form: HTMLFormElement } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [warn, setWarn] = useState(false);
+  const allocations = bids.flatMap((bid) =>
+    (bid.lineItems ?? []).flatMap((row) => {
+      const quantity = entered[bid.id + ':' + row.rfqLineItemId] ?? 0;
+      return quantity > 0
+        ? [{ bidId: bid.id, bidVersion: bid.version, rfqLineItemId: row.rfqLineItemId, quantity }]
+        : [];
+    }),
+  );
+  const totals = lines.map((line) => ({
+    ...line,
+    allocated: allocations
+      .filter((a) => a.rfqLineItemId === line.id)
+      .reduce((n, a) => n + a.quantity, 0),
+  }));
+  const short = totals.some((l) => l.allocated < l.quantity);
+  const tooMuch = totals.some((l) => l.allocated > l.quantity);
+  const snapshot = JSON.stringify([allocations, request.coordinationRequestedAt, request.version]);
   const write = useWrite(
-    (values: FormData) =>
+    (confirmPartial: boolean) =>
       acceptSplit(request.id, {
-        allocations: bids.flatMap((bid) =>
-          (bid.lineItems ?? []).flatMap((row) => {
-            const quantity = Number(values.get(bid.id + ':' + row.rfqLineItemId));
-            return quantity > 0
-              ? [
-                  {
-                    bidId: bid.id,
-                    bidVersion: bid.version,
-                    rfqLineItemId: row.rfqLineItemId,
-                    quantity,
-                  },
-                ]
-              : [];
-          }),
-        ),
-        confirmPartial: values.get('confirmPartial') === 'on',
+        allocations,
+        confirmPartial,
       }),
     onOrder,
   );
@@ -191,11 +197,20 @@ export function BuyerSplitMatrix({
   return (
     <section id="chia-don" className={styles.panel}>
       <h2>Tự chia đơn cho các nhà vườn</h2>
+      {request.coordinationRequestedAt && (
+        <p>Ban quản lý đang điều phối. Nếu bạn chốt trước, phương án đang chờ sẽ hết hiệu lực.</p>
+      )}
       <form
         className={capStyles.planForm}
         onInput={(event) => syncEntered(event.currentTarget)}
         onChange={(event) => syncEntered(event.currentTarget)}
-        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (tooMuch || !allocations.length) return;
+          setConsent(false);
+          setWarn(false);
+          setReview({ snapshot, form: event.currentTarget });
+        }}
       >
         {lines.map((line) => {
           const totalAllocated = bids.reduce(
@@ -247,7 +262,8 @@ export function BuyerSplitMatrix({
                 </div>
                 <p className={overLine ? compStyles.warning : compStyles.sub} role="status">
                   Đã phân bổ: {totalAllocated.toLocaleString('vi-VN')} /{' '}
-                  {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ({ratio}%)
+                  {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} (
+                  {totalAllocated > 0 && ratio === 0 ? 'dưới 1' : ratio}%)
                   {totalAllocated < line.quantity &&
                     ` · Còn thiếu ${(line.quantity - totalAllocated).toLocaleString('vi-VN')} ${unitName[line.unit]}`}
                   {overLine ? ' · Vượt nhu cầu dòng hoa (hệ thống kiểm tra khi lưu).' : ''}
@@ -287,15 +303,110 @@ export function BuyerSplitMatrix({
         <p role="status">
           Tiền hoa theo phân bổ <strong>{money(subtotal)}</strong>
         </p>
-        <label className={styles.check}>
-          <input type="checkbox" name="confirmPartial" /> Tôi đồng ý nếu có dòng hoa chưa đủ số
-          lượng.
-        </label>
         <Feedback error={write.error} />
-        <Button type="submit" busy={write.isPending}>
-          Chấp nhận phân bổ và tạo đơn
+        <Button
+          type="submit"
+          busy={write.isPending}
+          disabled={tooMuch || !allocations.length}
+          disabledReason={
+            tooMuch
+              ? 'Giảm số lượng đang vượt nhu cầu.'
+              : !allocations.length
+                ? 'Nhập số lượng muốn mua từ ít nhất một vườn.'
+                : undefined
+          }
+        >
+          Xem lại phân bổ
         </Button>
       </form>
+      {review && (
+        <ConfirmDialog
+          open
+          title="Xem lại phân bổ"
+          confirmLabel="Chấp nhận phân bổ và tạo đơn"
+          closeLabel="Sửa số lượng"
+          busy={write.isPending}
+          onClose={() => setReview(null)}
+          onConfirm={() => {
+            if (snapshot !== review.snapshot) {
+              setReview(null);
+              return;
+            }
+            if (short && !consent) {
+              setWarn(true);
+              return;
+            }
+            write.run(review.form, short && consent);
+            setReview(null);
+          }}
+        >
+          {snapshot !== review.snapshot ? (
+            <p role="alert">Chào giá đã thay đổi. Quay lại kiểm tra trước khi tạo đơn.</p>
+          ) : (
+            <>
+              {bids.map((bid) => {
+                const rows = allocations.filter((a) => a.bidId === bid.id);
+                if (!rows.length) return null;
+                return (
+                  <div key={bid.id}>
+                    <strong>
+                      {bid.artisan?.name ?? 'Nhà vườn'} · hẹn {date(bid.deliverableOn)}
+                    </strong>
+                    <ul>
+                      {rows.map((a) => {
+                        const line = lines.find((l) => l.id === a.rfqLineItemId)!;
+                        const price = bid.lineItems!.find(
+                          (l) => l.rfqLineItemId === line.id,
+                        )!.unitPrice;
+                        return (
+                          <li key={line.id}>
+                            {line.title} · {a.quantity.toLocaleString('vi-VN')}{' '}
+                            {unitName[line.unit]} · {money(a.quantity * Number(price))}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+              <p>
+                <strong>Tiền hoa {money(subtotal)}</strong>
+              </p>
+              <p>
+                Đơn được tạo ngay khi xác nhận. Bạn có 24 giờ để đặt cọc. Các chào giá và phương án
+                chưa chọn sẽ hết hiệu lực.
+              </p>
+              {short && (
+                <>
+                  <ul>
+                    {totals
+                      .filter((l) => l.allocated < l.quantity)
+                      .map((l) => (
+                        <li key={l.id}>
+                          {l.title} · Còn thiếu {(l.quantity - l.allocated).toLocaleString('vi-VN')}{' '}
+                          {unitName[l.unit]}
+                        </li>
+                      ))}
+                  </ul>
+                  <label className={styles.check}>
+                    <input
+                      type="checkbox"
+                      name="confirmPartial"
+                      checked={consent}
+                      onChange={(e) => {
+                        setConsent(e.target.checked);
+                        setWarn(false);
+                      }}
+                    />
+                    Tôi đồng ý đặt ít hơn yêu cầu ban đầu theo số lượng trên.
+                  </label>
+                  {warn && <p role="alert">Xác nhận số lượng thiếu hoặc quay lại sửa phân bổ.</p>}
+                </>
+              )}
+            </>
+          )}
+        </ConfirmDialog>
+      )}
     </section>
   );
 }

@@ -215,6 +215,8 @@ async function planVisits(ctx: ShowcaseContext): Promise<Entry[]> {
     extra: { cancelled?: boolean } = {},
   ): Entry => {
     const farm = ctx.farmById(experience.artisanId);
+    const endMinutes = 15 * 60 + experience.durationMinutes;
+    const endTime = `${Math.floor(endMinutes / 60)}:${String(endMinutes % 60).padStart(2, '0')}`;
     return {
       label: `tham quan đang mở (${ahead} ngày)`,
       story: tourStory(ctx, {
@@ -222,7 +224,7 @@ async function planVisits(ctx: ShowcaseContext): Promise<Entry[]> {
         farm,
         category: ctx.categoryIndex(farm.profile.mainCategoryId),
         date: ctx.day(-ahead),
-        hours: { startTime: '15:00', endTime: '17:00' },
+        hours: { startTime: '15:00', endTime },
         maxGuests: 20,
         openedAt: later(ctx.now, Math.min(-2, ahead - 5) * DAY),
         bookings,

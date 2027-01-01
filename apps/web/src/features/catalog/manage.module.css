@@ -199,6 +199,9 @@
 }
 
 .mobileTitle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-weight: 600;
   font-size: 1rem;
   line-height: 1.35;

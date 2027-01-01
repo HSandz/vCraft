@@ -23,12 +23,18 @@ export const TOUR_BOOKING_STATUS_LABELS: Record<string, string> = {
 /** Nhãn trạng thái vé; đang bị báo thì nói rõ đang chờ xử lý thay cho "đã xác nhận". */
 export const tourBookingLabel = (booking: {
   status: string;
+  visitEnded?: boolean;
+  holdExpired?: boolean;
   reportedAt?: string | null;
   reportResolution?: string | null;
 }) =>
   booking.reportedAt && !booking.reportResolution
     ? 'Chờ Ban quản lý xử lý'
-    : (TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status);
+    : booking.holdExpired
+      ? 'Hết hạn giữ chỗ'
+      : booking.status === 'confirmed' && booking.visitEnded
+        ? 'Đã hết giờ vào vườn'
+        : (TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status);
 
 export interface TourExperienceSummary {
   id: string;
@@ -153,6 +159,10 @@ export const getTourExperience = (id: string, signal?: AbortSignal) =>
   apiFetch<TourExperienceDetail>(`/api/tour-experiences/${encodeURIComponent(id)}`, { signal });
 
 export interface TourBookingSummary {
+  refreshAfterMs?: number | null;
+  visitEnded?: boolean;
+  holdExpired?: boolean;
+  paymentExpiresAt?: string;
   id: string;
   code: string;
   experienceId: string;
@@ -223,6 +233,11 @@ export interface FarmTourManageData {
   })[];
   bookings: {
     id: string;
+    refreshAfterMs?: number | null;
+    slotId?: string;
+    visitEnded?: boolean;
+    holdExpired?: boolean;
+    paymentExpiresAt?: string;
     code: string;
     status: string;
     guests: number;
@@ -257,5 +272,8 @@ export const addTourSlot = (experienceId: string, body: Record<string, unknown>)
   apiFetch(`/api/my/tour-experiences/${experienceId}/slots`, json('POST', body));
 
 /** Đặt chỗ một khung giờ; thanh toán qua `paymentMethod`. Trả mã vé để mở trang vé. */
-export const bookTourSlot = (slotId: string, body: { guests: number; paymentMethod: string }) =>
+export const bookTourSlot = (
+  slotId: string,
+  body: { guests: number; paymentMethod: string; expectedTotalVnd: string },
+) =>
   apiFetch<{ booking: { code: string } }>(`/api/tour-slots/${slotId}/bookings`, json('POST', body));

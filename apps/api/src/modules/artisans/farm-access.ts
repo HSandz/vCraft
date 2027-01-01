@@ -55,6 +55,22 @@ export async function resolveFarmProfile(
   return { profile, isOwner: user.farm.isOwner };
 }
 
+/** Người đang nhận việc tại vườn. Chỉ gửi thông tin vận hành, không gửi dữ liệu ví. */
+export async function farmOperators(manager: EntityManager, artisanId: string): Promise<string[]> {
+  const rows = await manager
+    .createQueryBuilder(ArtisanProfile, 'farm')
+    .innerJoin(Account, 'owner', "owner.id = farm.accountId AND owner.status = 'active'")
+    .leftJoin(FarmStaff, 'staff', 'staff.artisanId = farm.id AND staff.revokedAt IS NULL')
+    .leftJoin(Account, 'member', "member.id = staff.accountId AND member.status = 'active'")
+    .select('owner.id', 'ownerId')
+    .addSelect('member.id', 'staffId')
+    .where('farm.id = :artisanId', { artisanId })
+    .getRawMany<{ ownerId: string; staffId: string | null }>();
+  return [
+    ...new Set(rows.flatMap((row) => (row.staffId ? [row.ownerId, row.staffId] : [row.ownerId]))),
+  ];
+}
+
 /** SQL điều kiện nhà vườn đang công khai: nhà vườn `active` và tài khoản chủ `active`. */
 export const activeFarmSql = (farmAlias: string, ownerAlias: string): string =>
   `${farmAlias}.status = 'active' AND ${ownerAlias}.status = 'active'`;

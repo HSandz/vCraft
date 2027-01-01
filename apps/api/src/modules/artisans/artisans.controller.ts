@@ -59,6 +59,7 @@ export class ArtisansController {
     return this.artisans.listPublic({
       q: query.q,
       category: query.category,
+      month: query.month,
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 12,
     });

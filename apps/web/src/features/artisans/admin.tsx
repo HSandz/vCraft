@@ -370,8 +370,22 @@ function ChangeRequestDiff({ req }: { req: FarmChangeRequest }) {
   return (
     <ul className={adminStyles.diffList}>
       {rows.map((row) => (
-        <li key={row.label}>
-          <strong>{row.label}:</strong> {row.before} → <strong>{row.after}</strong>
+        <li key={row.label} className={adminStyles.diffRow}>
+          <strong>{row.label}</strong>
+          {row.before === row.after ? (
+            <span className={adminStyles.sameValue}>{row.after} · Giữ nguyên</span>
+          ) : (
+            <>
+              <span>
+                <small>Hiện tại</small>
+                {row.before}
+              </span>
+              <span className={adminStyles.proposedValue}>
+                <small>Đề nghị</small>
+                <strong>{row.after}</strong>
+              </span>
+            </>
+          )}
         </li>
       ))}
     </ul>

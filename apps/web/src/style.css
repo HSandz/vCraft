@@ -228,6 +228,11 @@ summary:where(:hover) {
   color: var(--link-hover);
   text-decoration: none;
 }
+.leaflet-container .leaflet-bar.leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
 .leaflet-container .leaflet-bar a:hover {
   background: var(--mist);
   color: var(--link-hover);

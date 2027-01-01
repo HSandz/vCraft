@@ -34,7 +34,7 @@ import {
   MoreLink,
 } from '../../components/ui';
 import type { Page } from '../../lib/types';
-import { date, money, unitName, decimal } from '../../lib/format';
+import { bundleNote, date, money, unitName, decimal } from '../../lib/format';
 import {
   getCategories,
   getProducts,
@@ -526,6 +526,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                     {retailPriceOf(p, variant) !== null && (
                       <span>
                         {money(retailPriceOf(p, variant)!)} / {unitName[variant.unit]}
+                        {bundleNote(variant.unit, variant.bundleSize)}
                       </span>
                     )}
                     <small>
@@ -548,6 +549,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                   </strong>
                 )}
               </h2>
+              {retailPrice !== null && (
+                <p>
+                  Vườn chọn lứa phù hợp.{' '}
+                  {sellsWholesale && <a href="#buy-wholesale">Xem giá sỉ và gửi yêu cầu</a>}
+                </p>
+              )}
               {retailPrice === null ? (
                 <p>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
               ) : (
@@ -632,7 +639,9 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             <dt>Quy cách</dt>
             <dd>
               {/* Ghi chú quy cách đã nêu số cành thì không ghép thêm lần nữa. */}
-              {(activeVariant?.bundleSize ?? p.bundleSize) && !/cành/i.test(p.specNote ?? '')
+              {displayedUnit === 'bo' &&
+              (activeVariant?.bundleSize ?? p.bundleSize) &&
+              !/cành/i.test(p.specNote ?? '')
                 ? `${activeVariant?.bundleSize ?? p.bundleSize} cành / bó. `
                 : ''}
               {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
@@ -641,7 +650,8 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             <dd>
               {p.seasonMonths.length
                 ? formatProductSeason(p.seasonMonths, Number(vnToday().slice(5, 7)))
-                : 'Liên hệ nhà vườn'}
+                : 'Vườn chưa khai mùa hoa'}
+              . Lịch tham khảo, lượng bán phụ thuộc từng lứa.
             </dd>
           </dl>
           <p>{p.description}</p>
@@ -711,7 +721,18 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 hidden={batch.code !== batchCode}
                 tabIndex={batch.code === batchCode ? 0 : undefined}
               >
-                {batch.code === batchCode && <BatchJournal code={batch.code} />}
+                {batch.code === batchCode && (
+                  <BatchJournal
+                    code={batch.code}
+                    retailUnits={
+                      relation === 'none' && retailAvailable !== false
+                        ? (p.variants ?? [])
+                            .filter((v) => v.stockQty > 0 && retailPriceOf(p, v) !== null)
+                            .map((v) => v.unit)
+                        : []
+                    }
+                  />
+                )}
               </div>
             ))}
           </div>

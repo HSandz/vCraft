@@ -181,6 +181,19 @@ describe('Thống kê BQL: kỳ trước và doanh thu theo ngày, theo kênh', 
     expect(body.finance.channels.total.gmvVnd).toBe('9007199254741943');
   });
 
+  it('12 tháng và CSV dùng chung biên lịch Việt Nam, kỳ trước đủ năm', async () => {
+    const { body } = await admin.get('/api/admin/analytics?period=12m');
+    expect(body.from).toBe('2030-03-31T17:00:00.000Z');
+    expect(body.to).toBe(TO.toISOString());
+    expect(body.previous.from).toBe('2029-03-31T17:00:00.000Z');
+    expect(body.previous.to).toBe('2030-03-31T16:59:59.999Z');
+    expect(new Set(body.finance.dailyByChannel.map((r) => r.day.slice(0, 7))).size).toBe(12);
+    const csv = await fetch(ctx.url + '/api/admin/analytics/export.csv?period=12m', {
+      headers: { Cookie: admin.cookie },
+    });
+    expect(await csv.text()).toContain('2030-04-01,2031-03-15');
+  });
+
   it('kiểm duyệt và điều phối không thấy GMV kỳ trước hay chuỗi tài chính', async () => {
     for (const role of ['moderator', 'coordinator']) {
       const client = await staff(role);

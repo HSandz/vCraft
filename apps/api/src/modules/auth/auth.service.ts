@@ -408,6 +408,7 @@ export class AuthService {
   }
 
   async listAccounts(filter: {
+    id?: string;
     role?: Role;
     status?: AccountStatus;
     q?: string;
@@ -417,6 +418,7 @@ export class AuthService {
     const query = this.accounts
       .createQueryBuilder('a')
       .where('a.role NOT IN (:...roles)', { roles: BQL_ROLES });
+    if (filter.id) query.andWhere('a.id = :id', { id: filter.id });
     if (filter.role) query.andWhere('a.role = :role', { role: filter.role });
     if (filter.status) query.andWhere('a.status = :status', { status: filter.status });
     if (filter.q) {

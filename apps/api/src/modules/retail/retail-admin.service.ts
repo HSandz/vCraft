@@ -8,8 +8,10 @@ import { Account } from '../auth/account.entity.js';
 import { Clock } from '../../common/clock.js';
 import { COORDINATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { deliveryOverdue, promisedDeliveryEnd } from './retail-rules.js';
-import { RetailOrder, type RetailOrderStatus } from './retail.entities.js';
+import { deliveryTimeSlots } from '../quotations/rfq-lines.dto.js';
+import { Batch } from '../traceability/traceability.entities.js';
+import { deliveryOverdue, overdueCreatedBefore, promisedDeliveryEnd } from './retail-rules.js';
+import { RetailOrder, RetailOrderItem, type RetailOrderStatus } from './retail.entities.js';
 import { ADMIN_CANCEL } from './retail.service.js';
 
 @Injectable()
@@ -23,21 +25,63 @@ export class RetailAdminService {
   /** Mọi đơn lẻ, mới nhất trước; `q` khớp mã đơn, tên nhà vườn hoặc tên khách. Không trả địa chỉ hay mã giao. */
   async list(
     user: AuthUser,
-    query: { status?: RetailOrderStatus; q?: string; page: number; pageSize: number },
+    query: {
+      issue?: 'missing' | 'overdue' | 'suspended' | 'revoked';
+      status?: RetailOrderStatus;
+      q?: string;
+      page: number;
+      pageSize: number;
+    },
   ) {
     const coordinator = hasRole(user.role, COORDINATOR_ROLES);
     const manager = this.database.manager;
-    const qb = manager.createQueryBuilder(RetailOrder, 'o');
+    const now = this.clock.now();
+    const revoked = manager
+      .createQueryBuilder(RetailOrderItem, 'item')
+      .innerJoin(Batch, 'lot', 'lot.id = item.batchId')
+      .select('item.retailOrderId', 'id')
+      .distinct(true)
+      .where("lot.status = 'revoked'");
+    const qb = manager
+      .createQueryBuilder(RetailOrder, 'o')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = o.artisanId')
+      .innerJoin(Account, 'owner', 'owner.id = f.accountId');
+    if (query.issue === 'missing')
+      qb.andWhere("o.status = 'in_transit' AND o.reportedMissingAt IS NOT NULL");
+    if (query.issue === 'suspended')
+      qb.andWhere("(f.status <> 'active' OR owner.status <> 'active')").andWhere(
+        'o.status IN (:...open)',
+        { open: ADMIN_CANCEL },
+      );
+    if (query.issue === 'revoked')
+      qb.andWhere(`o.id IN (${revoked.getQuery()})`).andWhere('o.status IN (:...open)', {
+        open: ['pending_payment', ...ADMIN_CANCEL],
+      });
+    if (query.issue === 'overdue') {
+      qb.andWhere("o.status = 'in_transit'");
+      qb.andWhere(
+        '(' +
+          deliveryTimeSlots
+            .map((slot, index) => {
+              qb.setParameter('slot' + index, slot);
+              qb.setParameter('before' + index, overdueCreatedBefore(now, slot));
+              return `(o.timeSlot = :slot${index} AND o.createdAt < :before${index})`;
+            })
+            .join(' OR ') +
+          ')',
+      );
+    }
     if (query.status) qb.andWhere('o.status = :status', { status: query.status });
     if (query.q) {
       const like = (column: string) => this.dialect.accentInsensitiveLike(column, 'q');
-      qb.innerJoin(ArtisanProfile, 'f', 'f.id = o.artisanId')
-        .innerJoin(Account, 'bu', 'bu.id = o.buyerId')
-        .andWhere(`(${like('o.code')} OR ${like('f.name')} OR ${like('bu.fullName')})`, {
+      qb.innerJoin(Account, 'bu', 'bu.id = o.buyerId').andWhere(
+        `(${like('o.code')} OR ${like('f.name')} OR ${like('bu.fullName')})`,
+        {
           q: `%${escapeLike(query.q)}%`,
-        });
+        },
+      );
     }
-    // Hai phép nối đều nhiều-một nên `offset`/`limit` không lặp dòng.
+    // Các phép nối đều nhiều-một nên `offset`/`limit` không lặp dòng.
     const [rows, total] = await Promise.all([
       qb
         .clone()
@@ -48,10 +92,26 @@ export class RetailAdminService {
         .getMany(),
       qb.getCount(),
     ]);
-    const [farms, buyers] = await Promise.all([
-      manager.findBy(ArtisanProfile, { id: In(rows.map((row) => row.artisanId)) }),
-      manager.findBy(Account, { id: In(rows.map((row) => row.buyerId)) }),
-    ]);
+    const [farms, buyers, affected] = rows.length
+      ? await Promise.all([
+          manager
+            .createQueryBuilder(ArtisanProfile, 'f')
+            .innerJoin(Account, 'owner', 'owner.id = f.accountId')
+            .select('f.id', 'id')
+            .addSelect('f.name', 'name')
+            .addSelect('f.status', 'status')
+            .addSelect('owner.status', 'ownerStatus')
+            .where('f.id IN (:...ids)', { ids: rows.map((row) => row.artisanId) })
+            .getRawMany<{ id: string; name: string; status: string; ownerStatus: string }>(),
+          manager.find(Account, {
+            select: { id: true, fullName: true },
+            where: { id: In(rows.map((row) => row.buyerId)) },
+          }),
+          revoked
+            .andWhere('item.retailOrderId IN (:...ids)', { ids: rows.map((row) => row.id) })
+            .getRawMany<{ id: string }>(),
+        ])
+      : [[], [], []];
     return {
       total,
       items: rows.map((row) => ({
@@ -64,7 +124,18 @@ export class RetailAdminService {
         createdAt: row.createdAt.toISOString(),
         version: row.version,
         expectedDeliveryEnd: promisedDeliveryEnd(row.createdAt, row.timeSlot).toISOString(),
-        overdue: deliveryOverdue(row, this.clock.now()),
+        overdue: deliveryOverdue(row, now),
+        suspended: farms.some(
+          (f) => f.id === row.artisanId && (f.status !== 'active' || f.ownerStatus !== 'active'),
+        ),
+        batchRevoked: affected.some((item) => item.id === row.id),
+        reportedMissingAt: row.reportedMissingAt,
+        missingAcknowledgedAt: row.missingAcknowledgedAt,
+        canAcknowledge:
+          coordinator &&
+          row.status === 'in_transit' &&
+          !!row.reportedMissingAt &&
+          !row.missingAcknowledgedAt,
         canCancel: coordinator && ADMIN_CANCEL.includes(row.status),
       })),
     };

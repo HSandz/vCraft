@@ -97,8 +97,26 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     const months = (home) => home.seasonCalendar.find((c) => c.slug === name.slug).months;
     const initial = await calendar();
     expect(months(initial)).toEqual([1, 2, 11]);
+    const gardens = async (month) =>
+      (await publicClient.get(`/api/artisans?category=${name.slug}&month=${month}`)).body.items.map(
+        (f) => f.slug,
+      );
+    expect(await gardens(2)).toContain(owner.slug);
+    expect(await gardens(4)).not.toContain(owner.slug);
+    expect((await publicClient.get('/api/artisans?month=13')).status).toBe(422);
+    const pins = async (month) =>
+      (
+        await publicClient.get(`/api/map/artisans?category=${name.slug}&month=${month}`)
+      ).body.items.map((f) => f.slug);
+    expect(await pins(2)).toContain(owner.slug);
+    expect(await pins(4)).not.toContain(owner.slug);
+    expect((await publicClient.get('/api/map/artisans?month=13')).status).toBe(422);
+    expect(initial.seasonAsOf).toBe(day(ctx.clock));
     await product.update(second.id, { status: 'hidden' });
     expect(months(await calendar())).toEqual([1, 11]);
+    expect(await gardens(2)).not.toContain(owner.slug);
+    expect(await pins(2)).not.toContain(owner.slug);
+    expect(await gardens(1)).toContain(owner.slug);
     await product.update(owner.product.id, { status: 'hidden' });
     const hidden = await calendar();
     expect(months(hidden)).toEqual([]);
@@ -117,6 +135,7 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     const suspended = await calendar();
     expect(suspended.fieldStatus).toEqual(hidden.fieldStatus);
     expect(months(suspended)).toEqual([]);
+    expect(await gardens(1)).not.toContain(owner.slug);
   });
 
   it('TK-10 (B-1): ba lứa trang chủ chỉ lấy cắt cành/bó công bố, khác sản phẩm và nhà vườn, loại sản phẩm ẩn và hộ bị khóa', async () => {
@@ -470,6 +489,11 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       maxGuests: 10,
     });
     expect(slotRes.status).toBe(201);
+    // Lịch cũ có thể còn khung 30 phút, không gợi ý nếu dịch vụ hiện cần 90 phút.
+    await ctx.database.query(
+      `INSERT INTO tour_slots ("experienceId","visitDate","startTime","endTime","maxGuests") VALUES ($1,$2,'07:00','07:30',3)`,
+      [exp.body.id, day(ctx.clock, 1)],
+    );
 
     const homeRes = await publicClient.get('/api/home');
     expect(homeRes.status).toBe(200);
@@ -486,9 +510,10 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     const batchCoverIds = new Set(homeRes.body.batches.map((b) => b.cover?.id).filter(Boolean));
     for (const moment of homeRes.body.moments) {
       expect(batchCoverIds.has(moment.media.id)).toBe(false);
+      expect(moment.doneOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     expect(Array.isArray(homeRes.body.reviews)).toBe(true);
-    expect(homeRes.body.reviews.length).toBeLessThanOrEqual(3);
+    expect(homeRes.body.reviews.length).toBeLessThanOrEqual(12);
     expect(Array.isArray(homeRes.body.artisans)).toBe(true);
     if (homeRes.body.artisans.length > 0) {
       expect(homeRes.body.artisans[0].visit).toBeDefined();

@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, NavLink, useParams } from 'react-router';
+import { Link, NavLink, useParams, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
 import { PhotoViewer } from '../../components/photo-lightbox';
@@ -41,6 +41,7 @@ import {
 } from './api';
 import {
   emptyInboxGuide,
+  disputeLabels,
   formatThreadListTime,
   formatVnTime,
   groupMessagesByDayAndSender,
@@ -103,6 +104,11 @@ function Inbox({ id }: { id?: string }) {
   const user = useSession().data!.user!;
   const query = useWorkspaceQuery<{ items: Thread[]; unread?: number }>(inboxPath);
   const [filter, setFilter] = useState('');
+  const [params, setParams] = useSearchParams();
+  const mode = params.get('loc') ?? 'all';
+  const suffix = mode === 'all' ? '' : '?loc=' + encodeURIComponent(mode);
+  const changeMode = (value: string) =>
+    setParams(value === 'all' ? {} : { loc: value }, { replace: true, preventScrollReset: true });
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
   const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
@@ -120,8 +126,8 @@ function Inbox({ id }: { id?: string }) {
   }, [isStaffUser, items, user.id, userFarmId]);
 
   const matches = useMemo(
-    () => items.filter((thread) => threadMatchesFilter(thread, filter)),
-    [items, filter],
+    () => items.filter((thread) => threadMatchesFilter(thread, filter, mode)),
+    [items, filter, mode],
   );
 
   // Máy tính đủ rộng: mở sẵn hội thoại mới nhất. Chỉ khi nó không còn tin chưa đọc, vì mở là đánh dấu đã đọc.
@@ -151,22 +157,47 @@ function Inbox({ id }: { id?: string }) {
                   value={filter}
                   onValue={setFilter}
                 />
+                <div className={styles.threadFilters} role="group" aria-label="Lọc hội thoại">
+                  {(
+                    [
+                      ['all', 'Tất cả'],
+                      ['chua-doc', 'Chưa đọc'],
+                      ['tranh-chap', 'Đang tranh chấp'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={mode === key}
+                      onClick={() => changeMode(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
               {!matches.length ? (
                 <div className={styles.searchEmpty} role="status">
                   <span className={styles.searchEmptyIcon} aria-hidden="true">
                     <Icon name="search" />
                   </span>
-                  <p>Không tìm thấy hội thoại khớp với “{filter.trim()}”.</p>
+                  <p>
+                    {filter.trim()
+                      ? `Không tìm thấy hội thoại khớp với “${filter.trim()}”.`
+                      : mode === 'chua-doc'
+                        ? 'Không còn hội thoại chưa đọc.'
+                        : 'Không có hội thoại đang tranh chấp.'}
+                  </p>
                   <Button
                     type="button"
                     tone="secondary"
                     onClick={() => {
                       setFilter('');
+                      if (!filter.trim()) changeMode('all');
                       searchWrapRef.current?.querySelector('input')?.focus();
                     }}
                   >
-                    Xóa từ khóa
+                    {filter.trim() ? 'Xóa từ khóa' : 'Xem tất cả hội thoại'}
                   </Button>
                 </div>
               ) : (
@@ -185,7 +216,7 @@ function Inbox({ id }: { id?: string }) {
                     return (
                       <li key={thread.id}>
                         <NavLink
-                          to={'/hop-thu/' + thread.id}
+                          to={'/hop-thu/' + thread.id + suffix}
                           end
                           className={styles.threadLink}
                           data-shown={isActive || undefined}
@@ -224,6 +255,11 @@ function Inbox({ id }: { id?: string }) {
                                 </span>
                               )}
                             </span>
+                            {thread.disputeStatus && (
+                              <span className={styles.threadSnippet}>
+                                {disputeLabels[thread.disputeStatus]}
+                              </span>
+                            )}
                             {!secondaryParty && thread.lastMessageAt && (
                               <span className={styles.threadSnippet}>
                                 {thread.lastMessage === null
@@ -243,9 +279,9 @@ function Inbox({ id }: { id?: string }) {
         </QueryContent>
       </aside>
       {shown ? (
-        <ConversationPane key={shown} id={shown} user={user} />
+        <ConversationPane key={shown} id={shown} user={user} suffix={suffix} />
       ) : wide && matches[0] ? (
-        <ThreadPreview thread={matches[0]} user={user} showBoth={hasMixedSides} />
+        <ThreadPreview thread={matches[0]} user={user} showBoth={hasMixedSides} suffix={suffix} />
       ) : null}
     </div>
   );
@@ -256,10 +292,12 @@ function ThreadPreview({
   thread,
   user,
   showBoth,
+  suffix,
 }: {
   thread: Thread;
   user: User;
   showBoth: boolean;
+  suffix: string;
 }) {
   const { name, other, tone, context } = threadIdentityOf(thread, user);
   const code = shortContextCode(thread);
@@ -275,7 +313,7 @@ function ThreadPreview({
           {code || context}
           {thread.unread > 0 && <strong>{thread.unread} tin chưa đọc</strong>}
         </p>
-        <ActionLink to={`/hop-thu/${thread.id}`}>
+        <ActionLink to={`/hop-thu/${thread.id}${suffix}`}>
           Mở hội thoại
           <Icon name="arrowRight" />
         </ActionLink>
@@ -303,7 +341,7 @@ function NoThreads({ user }: { user: User }) {
   );
 }
 
-function ConversationPane({ id, user }: { id: string; user: User }) {
+function ConversationPane({ id, user, suffix }: { id: string; user: User; suffix: string }) {
   const userId = user.id;
   const path = inboxPath + '/' + id;
   const queryClient = useQueryClient();
@@ -906,7 +944,7 @@ function ConversationPane({ id, user }: { id: string; user: User }) {
             <>
               <header className={styles.threadHeader}>
                 <Link
-                  to="/hop-thu"
+                  to={'/hop-thu' + suffix}
                   state={{ returnToList: true }}
                   className={styles.mobileBack}
                   aria-label="Quay lại danh sách hội thoại"
@@ -917,6 +955,7 @@ function ConversationPane({ id, user }: { id: string; user: User }) {
                   <p className={styles.threadOverline}>
                     <span>{context}</span>
                     {code && <span className={styles.overlineCode}>{code}</span>}
+                    {thread.disputeStatus && <span>{disputeLabels[thread.disputeStatus]}</span>}
                   </p>
                   <h2 title={headerTitle}>{headerTitle}</h2>
                   {headerSubline && <p className={styles.threadParties}>{headerSubline}</p>}

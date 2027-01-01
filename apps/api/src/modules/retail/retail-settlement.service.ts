@@ -5,10 +5,12 @@ import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict } from '../../common/http.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { farmOperators } from '../artisans/farm-access.js';
 import { FINANCE_ROLES } from '../auth/admin-roles.js';
 import { EscrowService } from '../payments/escrow.service.js';
 import type { GatewayEvent, GatewayProvider } from '../payments/gateways.js';
 import { insertIfAbsent } from '../payments/insert-if-absent.js';
+import { paymentBlocked } from '../payments/payment-batches.js';
 import { settlement } from '../payments/money.js';
 import {
   EscrowLedgerEntry,
@@ -38,6 +40,15 @@ export class RetailSettlementService {
     private readonly escrow: EscrowService,
     private readonly notifications: NotificationsService,
   ) {}
+
+  /** Một thông báo khi đơn lần đầu đủ điều kiện chuẩn bị, ghi trong giao dịch xác nhận. */
+  async notifyReady(manager: EntityManager, order: RetailOrder) {
+    await this.notifications.notify(manager, await farmOperators(manager, order.artisanId), {
+      type: 'retail_order.confirmed',
+      title: `Đơn lẻ ${order.code} cần chuẩn bị`,
+      link: `/quan-ly/don-ban-le/${order.id}`,
+    });
+  }
 
   async lockGroup(manager: EntityManager, id: string) {
     await manager.findOne(RetailCheckoutGroup, {
@@ -125,7 +136,12 @@ export class RetailSettlementService {
         intent.amountVnd !== event.amountVnd ||
         intent.expiresAt <= this.clock.now() ||
         !orders.length ||
-        orders.some((order) => order.status !== 'pending_payment');
+        orders.some((order) => order.status !== 'pending_payment') ||
+        (await paymentBlocked(
+          manager,
+          { retailCheckoutGroupId: intent.retailCheckoutGroupId },
+          true,
+        ));
       const transactionId = await insertIfAbsent(manager, PaymentTransaction, {
         retailCheckoutGroupId: intent.retailCheckoutGroupId,
         intentId: refund ? null : intent.id,
@@ -147,12 +163,21 @@ export class RetailSettlementService {
         metadata: { intentId: intent.id },
       });
       if (refund) {
+        const group = await manager.findOneByOrFail(RetailCheckoutGroup, {
+          id: intent.retailCheckoutGroupId,
+        });
+        await this.notifications.notify(manager, [group.buyerId], {
+          type: 'payment.retail_refund_pending',
+          title: 'Khoản chuyển cho đơn lẻ đang chờ đối soát hoàn',
+          body: 'Khoản tiền này chưa được ghi nhận cho đơn. Vui lòng kiểm tra thông tin hoàn tiền trước khi chuyển thêm.',
+          link: '/tai-khoan?muc=hoan-tien',
+        });
         await this.notifications.notifyAdmins(
           manager,
           {
             type: 'payment.retail_refund_pending',
             title: 'Thanh toán bán lẻ cần đối soát hoàn',
-            link: '/quan-tri/tai-chinh',
+            link: '/quan-tri/tai-chinh?muc=hoan-tien',
           },
           FINANCE_ROLES,
         );
@@ -164,6 +189,7 @@ export class RetailSettlementService {
         await this.addPendingEscrow(manager, order.artisanId, order.totalVnd);
         await this.entry(manager, order.id, 'hold', amount, amount, null, transaction.id);
         await this.transition(manager, order, 'confirmed', null);
+        await this.notifyReady(manager, order);
       }
       return { id: transaction.id, duplicate: false, refundPending: false };
     });

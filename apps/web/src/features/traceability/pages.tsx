@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { useState } from 'react';
 import { date } from '../../lib/format';
 import { ActionLink, Button, Empty, Loading, LotStamp, Photo } from '../../components/ui';
+import { lotSaleIssue } from './lot-sale';
 import { getTrace } from './api';
 import { PageIntro } from '../catalog/components';
 import { lotPhase } from './lot-phase';
@@ -77,7 +78,7 @@ export function LookupPage() {
   );
 }
 export { TracePage } from './lot-page';
-export function BatchJournal({ code }: { code: string }) {
+export function BatchJournal({ code, retailUnits = [] }: { code: string; retailUnits?: string[] }) {
   const query = useQuery({
     queryKey: ['trace', code],
     queryFn: ({ signal }) => getTrace(code, signal),
@@ -108,7 +109,12 @@ export function BatchJournal({ code }: { code: string }) {
       ) : (
         <Empty title="Chưa có mốc nhật ký">Nhà vườn sẽ cập nhật công đoạn tại đây.</Empty>
       )}
-      <ActionLink to={`/lo/${trace.code}`}>Xem trọn câu chuyện lứa này</ActionLink>
+      {!lotSaleIssue(trace) && retailUnits.includes(trace.expectedUnit ?? trace.product.unit) && (
+        <ActionLink to={`/lo/${trace.code}#mua-tu-lo`}>Mua từ lô {trace.code}</ActionLink>
+      )}
+      <ActionLink tone="secondary" to={`/lo/${trace.code}`}>
+        Xem trọn câu chuyện lứa này
+      </ActionLink>
     </div>
   );
 }

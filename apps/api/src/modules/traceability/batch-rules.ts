@@ -17,6 +17,24 @@ export function canTransition(from: BatchStatus, to: BatchStatus, actor: Actor):
   return TRANSITIONS[from][to] === actor;
 }
 
+/** Hạn nhận đơn tính hết ngày tại Việt Nam, độc lập với hạn truy xuất QR và đơn đã giữ. */
+export function acceptsNewOrders(
+  batch: { status: string; saleEndsOn?: string | null },
+  today: string,
+) {
+  return batch.status === 'published' && (!batch.saleEndsOn || batch.saleEndsOn >= today);
+}
+
+/** Xác nhận sản lượng thực thu dương cho phép giao sớm hơn dự kiến. */
+export function readyForDelivery(
+  batch: { harvestedQty: number | null; expectedHarvestOn: string | null },
+  day: string,
+) {
+  return batch.harvestedQty !== null
+    ? batch.harvestedQty > 0
+    : !batch.expectedHarvestOn || batch.expectedHarvestOn <= day;
+}
+
 export interface BatchCapacitySummary {
   expectedQty: number | null;
   harvestedQty: number | null;
@@ -72,12 +90,15 @@ export function classifyBatchStage(batch: {
   status: BatchStatus | string;
   latestStage?: string | null;
   deliveredQty: number;
+  expectedQty?: number | null;
+  harvestedQty?: number | null;
 }): BatchStageKey {
   if (batch.status === 'revoked') return 'thu-hoi';
   if (batch.status === 'closed') return 'da-ban';
-  // Đã có số lượng giao thật thì là Đã bán dù mốc nhật ký mới nhất là gì; cùng quy tắc ở đường đếm
-  // toàn vườn (bỏ qua đọc mốc) để số cột và thẻ trong cột luôn khớp nhau.
-  if (batch.deliveredQty > 0 && batch.status === 'published') return 'da-ban';
+  const capacity = batch.harvestedQty ?? batch.expectedQty;
+  if (batch.deliveredQty > 0 && batch.status === 'published') {
+    return capacity != null && batch.deliveredQty < capacity ? 'thu-hoach' : 'da-ban';
+  }
   const folded = batch.latestStage ? foldStage(batch.latestStage) : '';
   if (folded) {
     if (/\b(da ban|giao hang|ban hang|xuat ban|xuat vuon|dong bo & giao)\b/.test(folded))

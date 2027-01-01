@@ -1,4 +1,4 @@
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import type { EntityManager, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { MediaFile } from '../media/media.entity.js';
 import { PaymentTransaction } from './payments.entities.js';
 
@@ -41,4 +41,17 @@ export function orderReceiptWaiting<T extends ObjectLiteral>(
     .where(`receipt.orderId = ${order}.id`)
     .andWhere(receiptWaiting(receipt, 'receipt'))
     .getQuery()}`;
+}
+
+/** Một biên lai chờ xác minh chỉ ngăn nhắc trả lại cùng mốc của đúng đơn. */
+export function hasPendingReceipt(
+  manager: EntityManager,
+  orderId: string,
+  type: PaymentTransaction['type'],
+) {
+  const payments = manager.createQueryBuilder(PaymentTransaction, 'payment');
+  return payments
+    .where('payment.orderId = :orderId AND payment.type = :type', { orderId, type })
+    .andWhere(receiptWaiting(payments, 'payment'))
+    .getExists();
 }

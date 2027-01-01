@@ -1,3 +1,4 @@
+import { RegistrationNotice } from './registration-notice';
 import { BottomSheet } from '../../components/drawer';
 import { FactList } from '../../components/fact-list';
 import { PanelPresence } from '../../components/panel-presence';
@@ -239,6 +240,7 @@ function AuthForm({ mode, initialEmail }: { mode: 'login' | 'register'; initialE
         )}
         {mode === 'register' && (
           <div className={styles.consentBlock}>
+            <RegistrationNotice />
             <label className={styles.accountCheckbox}>
               <input
                 type="checkbox"
@@ -897,7 +899,7 @@ function AccountContent() {
             <NotificationPrefsPanel user={user} onDirtyChange={setDirty} />
           )}
 
-          {activeTab === 'rieng-tu' && user && <PrivacyPanel />}
+          {activeTab === 'rieng-tu' && user && <PrivacyPanel member={isMember} />}
         </div>
       </div>
 

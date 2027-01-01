@@ -208,13 +208,13 @@ export class OrderCancellationService {
         actorId,
         reason,
       });
+      if (row.shipperId)
+        await this.notifications.notify(manager, [row.shipperId], {
+          type: 'shipment.cancelled',
+          title: `Chuyến giao của đơn "${orderTitle}" đã bị hủy`,
+          body: reason,
+          link: `/giao-hang?chuyen=${row.id}`,
+        });
     }
-    const shipperIds = new Set(planned.flatMap((row) => (row.shipperId ? [row.shipperId] : [])));
-    await this.notifications.notify(manager, [...shipperIds], {
-      type: 'shipment.cancelled',
-      title: `Chuyến giao của đơn "${orderTitle}" đã bị hủy`,
-      body: reason,
-      link: '/giao-hang',
-    });
   }
 }

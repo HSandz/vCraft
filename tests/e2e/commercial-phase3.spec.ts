@@ -138,7 +138,13 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
     const submitButton = summary.getByRole('button', { name: /^Đặt mua ·/ });
     await expect(summary).toContainText(/\d+ đơn từ \d+ vườn/);
     await expect(summary).toContainText('VietQR');
-    await expect(summary).toContainText(/Ngày giao chờ .* xác nhận/);
+    const { deliveryOn, cutoffHint } = await request<{ deliveryOn: string; cutoffHint: string }>(
+      page.request,
+      '/api/cart',
+    );
+    const deliveryLabel = deliveryOn.split('-').reverse().join('/');
+    await expect(summary).toContainText('Dự kiến giao ' + deliveryLabel);
+    await expect(page.getByText(cutoffHint, { exact: true })).toBeVisible();
     await expect(shippingFee).toBeVisible();
 
     if ((page.viewportSize()?.width ?? 1280) < 900) {
@@ -171,7 +177,9 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
         res.ok(),
     );
     await submitButton.click();
-    await checkoutResponse;
+    const posted = (await checkoutResponse).request().postDataJSON();
+    expect(posted).toMatchObject({ deliveryOn, timeSlot: '14:00-17:00' });
+    await expect(page.getByText('Dự kiến giao ngày ' + deliveryLabel + '.')).toBeVisible();
     expect(checkoutPosts).toBe(1);
   } finally {
     page.off('request', countCheckoutPost);
@@ -185,7 +193,16 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   );
   const sample = orders.items.find((item) => item.isSampleOrder && item.status === 'completed');
   expect(sample).toBeDefined();
-  await page.goto('/don-mua/' + sample!.id);
+  await page.goto('/don-mua?trang=2');
+  const table = page.getByRole('table', { name: 'Danh sách đơn mua lẻ' });
+  await expect(table).toBeVisible();
+  const group = page.getByRole('combobox', { name: 'Lọc đơn theo trạng thái' });
+  if (await group.isVisible()) await group.selectOption('completed');
+  else await page.getByRole('button', { name: /^Hoàn tất/ }).click();
+  await expect(page).toHaveURL(/\/don-mua\?trang-thai=completed$/);
+  await expect(table.getByRole('link').first()).toBeVisible();
+  await table.locator('a[href="/don-mua/' + sample!.id + '"]').click();
+  await expect(page).toHaveURL('/don-mua/' + sample!.id);
   await page.getByRole('link', { name: 'Đặt sỉ giống hoa này' }).click();
   await expect(page).toHaveURL(/tu-don-mau=/);
   await expect(sentValue(page, 'targetArtisanSlug')).not.toHaveValue('');
@@ -259,13 +276,31 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
       .filter({ has: page.getByRole('heading', { name: 'Tự chia đơn cho các nhà vườn' }) });
     await matrix.getByRole('spinbutton').nth(0).fill('20');
     await expect(matrix).toContainText('Còn thiếu 5 cây');
+    await matrix.getByRole('button', { name: 'Xem lại phân bổ' }).click();
+    const review = page.getByRole('dialog', { name: 'Xem lại phân bổ' });
+    await expect(review).toContainText('Còn thiếu 5 cây');
+    await review.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
+    await expect(review.getByRole('alert')).toContainText('Xác nhận số lượng thiếu');
+    await review.getByRole('checkbox').check();
+    await review.getByRole('button', { name: 'Sửa số lượng' }).click();
+    await expect(matrix.getByRole('spinbutton').nth(0)).toHaveValue('20');
+    await matrix.getByRole('spinbutton').nth(1).fill('4');
+    await matrix.getByRole('button', { name: 'Xem lại phân bổ' }).click();
+    await expect(review.getByRole('checkbox')).not.toBeChecked();
+    await review.getByRole('button', { name: 'Sửa số lượng' }).click();
     await matrix.getByRole('spinbutton').nth(1).fill('5');
     await expect(matrix).toContainText('Tiền hoa theo phân bổ 167.500');
     await expect(matrix).not.toContainText('Còn thiếu');
-    await matrix.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
+    await matrix.getByRole('button', { name: 'Xem lại phân bổ' }).click();
+    await expect(review).toContainText('167.500');
+    await expect(review).toContainText('24 giờ');
+    await expect(review.getByRole('checkbox')).toHaveCount(0);
+    await review.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
     await expect(page).toHaveURL(/don-hang\/[\w-]+/);
     await expect(page.getByText('Hồng giống có bầu')).toBeVisible();
-    await expect(page.getByText(/5 cây/)).toBeVisible();
+    await expect(page.getByText('20 cành · 5 cây', { exact: true })).toBeVisible();
+    await expect(page.getByText(/5 cây × 17\.500/)).toBeVisible();
+    await expect(page.getByText('0 cành · 0 cây / 20 cành · 5 cây', { exact: true })).toBeVisible();
     await fits(page);
   } finally {
     await seller.close();

@@ -3,8 +3,9 @@ import type { TourBookingSummary } from './api';
 export type BookingGroupKey = 'pending' | 'upcoming' | 'past' | 'cancelled';
 
 export function bookingGroup(item: TourBookingSummary, today: string): BookingGroupKey {
-  if (item.status === 'pending_payment') return 'pending';
   if (item.status === 'cancelled') return 'cancelled';
+  if (item.holdExpired || item.visitEnded) return 'past';
+  if (item.status === 'pending_payment') return 'pending';
   return item.status === 'confirmed' && item.visitDate >= today ? 'upcoming' : 'past';
 }
 

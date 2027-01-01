@@ -4,6 +4,16 @@
 
 Luồng đơn sỉ thực hiện FR-PAY-01…04 và SM-05 của [SRS thương mại](../srs-commercial.md). Mỗi đơn mới có tỷ lệ đặt cọc, hạn cọc và phí nền tảng chụp tại thời điểm chấp nhận. Đơn lịch sử có trạng thái thương mại rỗng và tiếp tục dùng quy trình cũ.
 
+## Phí, mã thanh toán và tiền chờ đối soát
+
+Phí theo tỷ lệ lưu khi tạo giao dịch. Đơn sỉ 3%, đơn lẻ và vé 5%. [Quyết toán](../../apps/api/src/modules/payments/money.ts) tính trên giá trị còn lại sau hoàn, gồm phí giao đã tính trong đơn, làm tròn theo đồng. Đơn đã chốt giữ nguyên tỷ lệ. Ví dụ COD 270.000đ tiền hoa và 30.000đ giao hàng, không hoàn, vườn cầm 300.000đ tiền mặt, phí ví 15.000đ, thực nhận 285.000đ. Ví không cộng lại tiền vườn đã thu.
+
+- [Kiểm tra lô](../../apps/api/src/modules/payments/payment-batches.ts) áp dụng khi tạo mã và đối soát. Một lô bị thu hồi trên phần sỉ chưa giao hoặc trong nhóm lẻ chờ trả làm tạm dừng thanh toán liên quan. Khóa lô theo thứ tự ID trước khi ghi sổ. Tiền thực đã đến khi không thể nhận được ghi chờ hoàn để tài chính xác minh.
+- [Trạng thái mã](../../apps/api/src/modules/payments/payments.service.ts) chỉ trả cho chủ giao dịch. `paymentBlocked` chỉ tạm giữ theo lô, `paymentClosed` cho biết yêu cầu không còn phù hợp với đơn hoặc vé, `reviewPending` báo khoản cần đối soát. Khi mở hai mã cho cùng tiền cọc và một mã đã trả, mã kia phải ngừng mời chuyển tiền. [Thẻ chuyển khoản](../../apps/web/src/features/payments/sepay-transfer.tsx) cập nhật theo kết quả từ máy chủ, kể cả khi tạo lại mã.
+- [Hàng chờ hoàn](../../apps/web/src/features/payments/refunds.tsx) ưu tiên mã đơn, số tiền và thời gian chờ. Mở thông tin liên hệ khi cần. Nếu xác thực hai bước hết hạn, xác thực lại tại đúng khoản rồi chủ động xác nhận chi.
+
+Kiểm tra bằng [giao dịch SePay mô phỏng](../../tests/integration/sepay-payments.test.mjs), [thu hồi và COD](../../tests/integration/retail-cancellation.test.mjs) và [hết phiên xác thực](../../tests/e2e/factor-recovery.spec.ts).
+
 ## Mục đích và cách sử dụng
 
 - Khách mua mở đơn ở `/don-hang/:id`, chọn **Chuyển khoản QR (SePay)** (mặc định khi đã cấu hình), VietQR, VNPay, MoMo hoặc nộp ảnh biên lai chuyển khoản. Sau khi tiền cọc được đối soát, nhà vườn có thể bắt đầu sản xuất. Thanh toán đủ trước khi chuyến đầu tiên khởi hành.
@@ -113,11 +123,12 @@ Mã nguồn: [refunds.service.ts](../../apps/api/src/modules/payments/refunds.se
 
 **Quy tắc.** Ảnh phải nộp trong hạn của yêu cầu, nhưng sau khi nộp thì biên lai chờ đến khi tài chính trả lời, bất kể hạn hay trạng thái đơn. Điều kiện này nằm ở một chỗ, [`receiptWaiting()`](../../apps/api/src/modules/payments/bank-receipts.ts), dùng chung cho hàng chờ tài chính, bảng việc và lượt quét hạn cọc.
 
-- **Đang chờ:** khách thấy “Đang đối soát biên lai của bạn” thay cho biểu mẫu thanh toán, để không chuyển tiền hai lần. Trang đơn cũng bỏ nút Đặt cọc và hạn cọc, Tổng quan của khách không còn liệt kê đơn này trong việc cần làm. Lượt quét hạn cọc bỏ qua đơn này.
+- **Đang chờ.** Khách thấy “Đang đối soát biên lai của bạn” thay cho biểu mẫu trả khoản đó. Trang đơn ẩn nút đặt cọc và hạn cọc. Tổng quan đặt biên lai vào mục riêng, kể cả sau hạn hoặc khi đơn bị hủy. Lượt quét hạn cọc bỏ qua đơn đang chờ đối soát.
+- **Nhiều tab.** Nếu một tab gửi biên lai, các mã đã mở cho cùng đơn và mốc thanh toán nhận `receiptPending` qua `GET /api/payments/:id/status`. [Bảng thanh toán](../../apps/web/src/features/payments/pages.tsx) không hiển thị lại mã cũ. Máy chủ không trả dữ liệu chuyển tiền trong `checkoutJson` và từ chối tạo mã mới cho khoản đó bằng `409 RECEIPT_PENDING`. Các mốc khác được xét độc lập.
 - **Xác nhận đã nhận tiền:** tiền vào ký quỹ của đơn. Nếu đơn đã hủy hoặc số tiền phải trả đã đổi, khoản đó thành `refund_pending` và sang mục **Hoàn tiền**; khách được báo. Xác nhận lặp chỉ ghi một lần.
 - **Từ chối biên lai** (`POST /api/admin/payments/:id/reject`, `{ reason }` 5–300 ký tự, tài chính, 2FA, khóa idempotency): khách nhận lý do và nộp lại được. Ảnh cũ được giữ làm bằng chứng dưới loại `payment-proof-rejected`, chỉ khách và tài chính xem. Đơn chờ cọc có thêm 24 giờ, vì thời gian chờ đối soát không phải lỗi của khách. Biên lai đã có câu trả lời thì trả `409 RECEIPT_ALREADY_ANSWERED`.
 
-`GET /api/orders/:id/payments` trả `receipt` (`waiting` hoặc `rejected`) và `receiptRejectReason` cho từng yêu cầu chuyển khoản tay. Ca kiểm thử: nhóm “biên lai chuyển khoản luôn có câu trả lời” trong [refund-payouts.test.mjs](../../tests/integration/refund-payouts.test.mjs).
+`GET /api/orders/:id/payments` trả `receipt` (`waiting` hoặc `rejected`) và `receiptRejectReason` cho từng yêu cầu chuyển khoản tay. Trang đơn dùng `serverNow` để tính lúc nạp lại hạn cọc và kết quả duyệt. Nếu hai người duyệt đồng thời sau khi đơn hủy, cả hai nhận cùng mã giao dịch, chỉ lần đầu báo tạo khoản chờ hoàn. Xem [kiểm thử đối soát](../../tests/integration/refund-payouts.test.mjs).
 
 **Giới hạn.** Hệ thống không nhắc tài chính theo thời gian chờ; biên lai cũ nhất đứng đầu hàng chờ và bảng việc.
 
@@ -159,12 +170,13 @@ Cả ba nơi (cửa sổ thanh toán đơn sỉ trong [pages.tsx](../../apps/web
 
 Khi yêu cầu SePay hết hạn, `SepayTransferPanel` hiển thị nút **Tạo yêu cầu thanh toán mới** (hoặc **Đặt lại vé mới** với vé tham quan hết hạn giữ chỗ). Endpoint `POST /api/payments/:id/recreate` ([payments.controller.ts](../../apps/api/src/modules/payments/payments.controller.ts), [payments.service.ts](../../apps/api/src/modules/payments/payments.service.ts)) yêu cầu `@Roles('member')`, email đã xác minh, `@Idempotent(true)` và kiểm tra chủ sở hữu (`403` với người khác):
 
-- **Đơn sỉ:** ủy quyền lại cho `PaymentsService.initiate` tạo giao dịch mới theo số tiền còn phải trả.
+- **Đơn sỉ** dùng lại phương thức cũ. `PaymentsService.initiate` khóa yêu cầu gốc, kiểm tra trạng thái đơn, lô, hạn và đối soát trước khi so loại khoản cùng số tiền hiện tại với giao dịch cũ. Mã cọc hết hạn không chuyển thành yêu cầu trả nốt. Hết hạn cọc của cả đơn trả `409 PAYMENT_EXPIRED`.
+- Nếu khoản hoặc số tiền đã thay đổi, máy chủ trả `409 PAYMENT_AMOUNT_CHANGED`. Nếu mã cũ còn hạn, máy chủ trả `409 PAYMENT_STILL_VALID`. Khi đã nộp biên lai cho khoản đó ở bất kỳ thẻ trình duyệt nào, `409 RECEIPT_PENDING` nhắc khách chờ đối soát. Mở lại đơn để đọc trạng thái hiện tại trước khi chuyển tiền.
 - **Nhóm đơn bán lẻ:** khóa nhóm đơn, kiểm tra mọi đơn vẫn ở trạng thái `pending_payment` và chưa có giao dịch `settled`, tạo `RetailCheckoutGroup` mới để giữ tính append-only và chỉ mục duy nhất của `payment_transactions`, gia hạn `paymentExpiresAt` thêm 30 phút và sinh mã SePay mới. Nếu tiền về muộn theo mã cũ, webhook tự chuyển sang `refund_pending`.
 - **Vé tham quan:** trả `409 BOOKING_REBOOK_REQUIRED` hướng dẫn người mua đặt lại vé mới.
 - **Đã đối soát:** trả `409 PAYMENT_ALREADY_SETTLED`.
 
-Kiểm chứng tích hợp tại [retail-availability-and-recreate.test.mjs](../../tests/integration/retail-availability-and-recreate.test.mjs). Khi `GET /api/payments/methods` báo `sepay: true`, SePay là lựa chọn mặc định ở cả ba màn hình; nếu chưa cấu hình thì không hiện. CSP của Helmet ([app.ts](../../apps/api/src/app.ts)) thêm `https://qr.sepay.vn` vào `img-src`.
+Kiểm chứng tại [tạo lại yêu cầu bán lẻ](../../tests/integration/retail-availability-and-recreate.test.mjs), [mã cọc SePay](../../tests/integration/sepay-payments.test.mjs) và [nộp biên lai khi mở hai thẻ](../../tests/e2e/commercial-phase2.spec.ts). Khi `GET /api/payments/methods` báo `sepay: true`, SePay là lựa chọn mặc định ở cả ba màn hình; nếu chưa cấu hình thì không hiện. CSP của Helmet ([app.ts](../../apps/api/src/app.ts)) thêm `https://qr.sepay.vn` vào `img-src`.
 
 ### Webhook `POST /api/payments/ipn/sepay`
 

@@ -1,3 +1,4 @@
+import { readQueries } from '../../common/queries.js';
 import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
 import { EscrowService } from '../payments/escrow.service.js';
 import { commitSideEffect, transactionRepository } from '../operations/idempotency.js';
@@ -562,10 +563,12 @@ export class ReallocationsService {
     });
     // Số lượng đặt (order.quantity) không đổi: chỉ chuyển giữa các phần. Trạng thái luồng tổng hợp lại (QT-PB-11).
     await this.locker.resyncOrder(manager, request);
-    const [sourceProfile, receiverProfile] = await Promise.all([
-      manager.getRepository(ArtisanProfile).findOneByOrFail({ id: source.artisanId }),
-      manager.getRepository(ArtisanProfile).findOneByOrFail({ id: proposal.receiverArtisanId }),
-    ]);
+    const [sourceProfile, receiverProfile] = await readQueries(
+      manager,
+      () => manager.getRepository(ArtisanProfile).findOneByOrFail({ id: source.artisanId }),
+      () =>
+        manager.getRepository(ArtisanProfile).findOneByOrFail({ id: proposal.receiverArtisanId }),
+    );
     const unit = unitName(request.unit ?? '');
     const amount = `${quantity.toLocaleString('vi-VN')} ${unit}`;
     const detail = `Đơn ${request.code}: chuyển ${amount} từ ${sourceProfile.name} sang ${receiverProfile.name}.`;
@@ -785,12 +788,14 @@ export class ReallocationsService {
 
   private async views(rows: ReallocationProposal[], audience: ReallocationAudience) {
     if (rows.length === 0) return [];
-    const [allocations, orders] = await Promise.all([
-      transactionRepository(this.allocations).findBy({
-        id: In(rows.map((r) => r.sourceAllocationId)),
-      }),
-      transactionRepository(this.orders).findBy({ id: In(rows.map((r) => r.orderId)) }),
-    ]);
+    const [allocations, orders] = await readQueries(
+      transactionRepository(this.allocations).manager,
+      () =>
+        transactionRepository(this.allocations).findBy({
+          id: In(rows.map((r) => r.sourceAllocationId)),
+        }),
+      () => transactionRepository(this.orders).findBy({ id: In(rows.map((r) => r.orderId)) }),
+    );
     const requests = await transactionRepository(this.requests).findBy({
       id: In(orders.map((o) => o.requestId)),
     });

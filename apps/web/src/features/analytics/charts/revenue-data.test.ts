@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { axisMoney, axisTicks, revenueSeries } from './revenue-data';
 
-const report = (period: '7d' | '90d', from: string, to: string, days: [string, string][]) => ({
+const report = (
+  period: '7d' | '90d' | '12m',
+  from: string,
+  to: string,
+  days: [string, string][],
+) => ({
   period,
   from,
   to,
@@ -38,6 +43,19 @@ describe('chuỗi doanh số cho biểu đồ', () => {
     expect(series.buckets).toHaveLength(13);
     expect(series.buckets.at(-1)!.name).toBe('16/12/2026 đến 22/12/2026');
     expect(series.buckets.reduce((sum, b) => sum + b.total, 0)).toBe(7000);
+  });
+
+  it('12 cột liên tiếp, cột hiện tại ghi ngày cuối và tổng khớp ngày ghi sổ', () => {
+    const series = revenueSeries(
+      report('12m', '2025-12-31T17:00:00.000Z', '2026-12-16T16:59:59.999Z', [
+        ['2026-01-01', '1000'],
+        ['2026-12-16', '3000'],
+      ]),
+    );
+    expect(series.buckets).toHaveLength(12);
+    expect(series.buckets[0]?.name).toBe('Tháng 1/2026');
+    expect(series.buckets.at(-1)?.name).toBe('Tháng 12/2026 · đến 16/12');
+    expect(series.buckets.reduce((n, b) => n + b.total, 0)).toBe(6000);
   });
 
   it('vạch trục tròn số và phủ hết giá trị lớn nhất', () => {

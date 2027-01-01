@@ -58,6 +58,35 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.readPolicy {
+  display: block;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  color: var(--night);
+  padding: 6px 0;
+  text-align: left;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.readPolicy:hover {
+  color: var(--son);
+}
+.policy {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.policy h3 {
+  margin-block: 22px 6px;
+  font-size: 1.1rem;
+  color: var(--night);
+}
+.policy h3:first-child {
+  margin-top: 0;
+}
+.policy p {
+  margin: 0 0 12px;
+}
 .consentBlock {
   font-size: 14px;
   margin: 2px 0 16px;
@@ -350,10 +379,16 @@
 }
 .switchLine a {
   white-space: nowrap;
-  display: inline-block;
   color: var(--night);
   font-weight: 600;
   text-decoration: none;
+}
+.auth .inlineLink,
+.switchLine a,
+.cardFooter a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .switchLine a:hover {
   color: var(--link-hover);
@@ -580,6 +615,7 @@
 .accountTab {
   position: relative;
   flex: none;
+  min-inline-size: 44px;
   min-block-size: 44px;
   padding: 8px 0 10px;
   border: 0;
@@ -624,10 +660,10 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  min-inline-size: 34px;
-  min-block-size: 34px;
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 999px;

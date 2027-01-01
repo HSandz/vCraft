@@ -61,6 +61,19 @@
 .rows > .wide dd {
   text-align: start;
 }
+@media (max-width: 767px) {
+  .facts dd a:is([href^='tel:'], [href^='mailto:'], [href^='https://www.google.com/maps/']) {
+    display: inline-block;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    max-inline-size: 100%;
+    padding-block: 12px;
+    vertical-align: baseline;
+  }
+  .rows > div:has(dd a) {
+    padding-block: 2px;
+  }
+}
 
 /* Bàn điều hành: cột tối thiểu 200 px, email rộng gấp đôi, không bẻ giữa từ khi còn chỗ. */
 @media (min-width: 640px) {

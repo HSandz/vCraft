@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LotStamp } from '../../components/design';
 import { FactList } from '../../components/fact-list';
 import { Drawer } from '../../components/drawer';
@@ -70,9 +70,19 @@ export function MyBatchPage() {
   );
 }
 
+function saleLabel(batch: BatchSummary) {
+  if (batch.status !== 'published') return null;
+  if (batch.acceptsNewOrders === false) return 'Đã ngừng nhận đơn';
+  if (batch.availableQty === 0) return 'Hết lượng có thể đặt';
+  return batch.saleEndsOn ? `Nhận đến ${date(batch.saleEndsOn)}` : null;
+}
+
 function BatchList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
+  const q = params.get('tim') ?? '';
+  const sort = params.get('sap-xep') ?? '';
+  const filtered = Boolean(status || q);
   const initialStageParam = params.get('giai-doan') as BatchStageKey | null;
   const create = params.get('tao') === '1';
   // Mặc định là danh sách; bảng giai đoạn giữ trong URL (?xem=bang) để chia sẻ và liên kết được.
@@ -90,36 +100,51 @@ function BatchList() {
     setParams(next);
   };
   const [expanded, setExpanded] = useState<string[]>([]);
+  const query = new URLSearchParams({ page: String(page) });
+  if (status) query.set('status', status);
+  if (q) query.set('q', q);
+  if (sort) query.set('sort', sort);
   const listQuery = useWorkspaceQuery<Page<BatchSummary>>(
-    `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
+    `${myBatchesPath}?${query}`,
     viewMode === 'list',
   );
   const boardQuery = useQuery({
-    queryKey: ['workspace', 'my-batches-board', status],
-    queryFn: ({ signal }) => fetchMyBatchesBoard({ status: status || undefined }, signal),
+    queryKey: ['workspace', 'my-batches-board', status, q, sort],
+    queryFn: ({ signal }) => fetchMyBatchesBoard({ status, q, sort }, signal),
     enabled: viewMode === 'board',
   });
-  const statusMap: Record<string, string> = batchStatuses;
-  const chips = status
-    ? [
-        {
-          key: 'status',
-          label: `Trạng thái: ${statusMap[status] ?? status}`,
-          onRemove: () => setParams(view),
-        },
-      ]
-    : [];
+  const statusMap: Record<string, string> = { ...batchStatuses, available: 'Còn nhận đơn' };
+  const keepSort = sort ? { ...view, 'sap-xep': sort } : view;
+  const chips = [
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: statusMap[status] ?? status,
+            onRemove: () => setParams(q ? { ...keepSort, tim: q } : keepSort),
+          },
+        ]
+      : []),
+    ...(q
+      ? [
+          {
+            key: 'q',
+            label: q,
+            onRemove: () => setParams(status ? { ...keepSort, 'trang-thai': status } : keepSort),
+          },
+        ]
+      : []),
+  ];
+  const newLink = `${batchesRoute}?${new URLSearchParams({ ...Object.fromEntries(params), tao: '1' })}`;
   return (
-    <Workspace
-      title="Lô hoa và nhật ký"
-      actions={<ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>}
-    >
+    <Workspace title="Lô hoa và nhật ký" actions={<ActionLink to={newLink}>Tạo lô hoa</ActionLink>}>
       <PanelPresence>
         {create && (
           <CreateBatchDrawer
             onClose={() => {
               const next = new URLSearchParams(params);
               next.delete('tao');
+              next.delete('san-pham');
               setParams(next);
             }}
           />
@@ -132,19 +157,27 @@ function BatchList() {
           </h2>
           <div className={boardStyles.filters}>
             <ListFilters
+              search={q}
+              searchPlaceholder="Mã lô, tên lô hoặc sản phẩm"
               initialStatus={status}
-              statuses={batchStatuses}
+              statuses={statusMap}
               chips={chips}
-              onClear={() => setParams(view)}
+              onClear={() => setParams(keepSort)}
               onFilter={(values, options) => {
-                setParams(
-                  values.get('status')
-                    ? { ...view, 'trang-thai': String(values.get('status')) }
-                    : view,
-                  options,
-                );
+                const next = new URLSearchParams(view);
+                if (values.get('q')) next.set('tim', String(values.get('q')).trim());
+                if (values.get('status')) next.set('trang-thai', String(values.get('status')));
+                if (values.get('sort')) next.set('sap-xep', String(values.get('sort')));
+                setParams(next, options);
               }}
-            />
+            >
+              <Control as="select" name="sort" key={sort} defaultValue={sort} label="Sắp xếp">
+                <option value="">Mới tạo trước</option>
+                <option value="name">Tên lô A–Z</option>
+                <option value="harvest">Ngày thu sớm trước</option>
+                <option value="sale">Hạn nhận gần trước</option>
+              </Control>
+            </ListFilters>
           </div>
           <Segmented
             label="Chế độ xem lô hoa"
@@ -160,14 +193,14 @@ function BatchList() {
           <QueryContent
             query={boardQuery}
             empty={({ items }) => !items.length}
-            emptyTitle={status ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
+            emptyTitle={filtered ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
             next={
-              status ? (
-                <Button type="button" tone="secondary" onClick={() => setParams(view)}>
+              filtered ? (
+                <Button type="button" tone="secondary" onClick={() => setParams(keepSort)}>
                   Bỏ lọc để xem tất cả
                 </Button>
               ) : (
-                <ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>
+                <ActionLink to={newLink}>Tạo lô hoa</ActionLink>
               )
             }
           >
@@ -178,7 +211,7 @@ function BatchList() {
                   total={board.total}
                   shown={board.items.length}
                   truncated={board.truncated}
-                  filtered={Boolean(status)}
+                  filtered={filtered}
                   stageCounts={board.stageCounts}
                   columns={cultivation}
                   revoked={revoked}
@@ -200,14 +233,14 @@ function BatchList() {
             <QueryContent
               query={listQuery}
               empty={({ items }) => !items.length}
-              emptyTitle={status ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
+              emptyTitle={filtered ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
               next={
-                status ? (
-                  <Button type="button" tone="secondary" onClick={() => setParams(view)}>
+                filtered ? (
+                  <Button type="button" tone="secondary" onClick={() => setParams(keepSort)}>
                     Bỏ lọc để xem tất cả
                   </Button>
                 ) : (
-                  <ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>
+                  <ActionLink to={newLink}>Tạo lô hoa</ActionLink>
                 )
               }
             >
@@ -226,6 +259,9 @@ function BatchList() {
                       cell: (batch) => (
                         <>
                           {batch.name}
+                          {saleLabel(batch) && (
+                            <span className={boardStyles.subline}>{saleLabel(batch)}</span>
+                          )}
                           {!batch.name.startsWith(batch.productName) && (
                             <span className={boardStyles.subline}>{batch.productName}</span>
                           )}
@@ -240,9 +276,9 @@ function BatchList() {
                       cell: (batch) =>
                         batch.availableQty === null
                           ? '—'
-                          : `${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}${
-                              batch.reservedQty > 0
-                                ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
+                          : `${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? batch.productUnit ?? ''] ?? ''}${
+                              batch.reservedQty > batch.deliveredQty
+                                ? ` (đang giữ ${(batch.reservedQty - batch.deliveredQty).toLocaleString('vi-VN')})`
                                 : ''
                             }`,
                     },
@@ -296,7 +332,7 @@ function StageColumnCards({
     return (
       <p className={boardStyles.columnEmpty}>
         {exactTotal > 0
-          ? `Có ${exactTotal.toLocaleString('vi-VN')} lô cũ hơn ngoài nhóm thẻ gần nhất — xem ở chế độ Danh sách.`
+          ? `Có ${exactTotal.toLocaleString('vi-VN')} lô ngoài nhóm thẻ đang xem. Chuyển sang Danh sách để xem thêm.`
           : 'Chưa có lô ở giai đoạn này.'}
       </p>
     );
@@ -334,6 +370,7 @@ function StageColumnCards({
                 {batch.milestoneCount} mốc
                 {batch.expectedHarvestOn && `, thu ${shortDate(batch.expectedHarvestOn)}`}
               </p>
+              {saleLabel(batch) && <p className={boardStyles.cardMeta}>{saleLabel(batch)}</p>}
               {batch.status !== 'published' && (
                 <div className={boardStyles.cardFoot}>
                   <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
@@ -350,8 +387,7 @@ function StageColumnCards({
       )}
       {exactTotal > col.items.length && (isExpanded || col.items.length <= 5) && (
         <p className={boardStyles.columnEmpty}>
-          Đang hiện {col.items.length}/{exactTotal.toLocaleString('vi-VN')} lô gần nhất của giai
-          đoạn này.
+          Đang hiện {col.items.length}/{exactTotal.toLocaleString('vi-VN')} lô của giai đoạn này.
         </p>
       )}
     </>
@@ -447,7 +483,7 @@ function StageBoardView({
           {filtered ? 'Khớp bộ lọc' : 'Toàn vườn'} · {total.toLocaleString('vi-VN')} lô
         </strong>
         {truncated &&
-          ` (số đếm tính đủ ${total.toLocaleString('vi-VN')} lô; bảng tải ${shown.toLocaleString('vi-VN')} thẻ gần nhất)`}
+          ` (số đếm tính đủ ${total.toLocaleString('vi-VN')} lô; bảng tải ${shown.toLocaleString('vi-VN')} thẻ đầu tiên)`}
       </p>
       {revokedTotal > 0 && (
         <span className={boardStyles.revokedBadge}>
@@ -625,11 +661,26 @@ function BatchForm({
   onSaved?: () => void;
 }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const sourceId = batch ? null : params.get('san-pham');
+  type ProductChoice = { id: string; name: string; unit: string; cover?: Media | null };
   const [productPage, setProductPage] = useState(1);
-  const products = useWorkspaceQuery<Page<{ id: string; name: string }>>(
+  const products = useWorkspaceQuery<Page<ProductChoice>>(
     `/api/my/products?page=${productPage}`,
     !batch,
   );
+  const source = useWorkspaceQuery<ProductChoice & { images: Media[] }>(
+    `/api/my/products/${encodeURIComponent(sourceId ?? '')}`,
+    Boolean(sourceId),
+  );
+  // undefined: chưa đổi lựa chọn từ đường dẫn. null: đã chủ động bỏ chọn.
+  const [picked, setPicked] = useState<ProductChoice | null>();
+  const selected =
+    picked === undefined ? source.data && { ...source.data, cover: source.data.images[0] } : picked;
+  const [chosenUnit, setChosenUnit] = useState<string>();
+  const choices = products.data?.items ?? [];
+  const options =
+    selected && !choices.some((p) => p.id === selected.id) ? [selected, ...choices] : choices;
   const write = useWrite(
     (data: FormData) => {
       const values = Object.fromEntries(data);
@@ -650,7 +701,7 @@ function BatchForm({
     },
   );
   // Ngăn kéo mở với tiêu điểm ở ô đầu tiên, không phải nút đóng.
-  const ready = !batch && Boolean(products.data);
+  const ready = !batch && Boolean(products.data) && (!sourceId || !source.isPending);
   useEffect(() => {
     if (!ready) return;
     const frame = requestAnimationFrame(() =>
@@ -750,6 +801,15 @@ function BatchForm({
             <p className={styles.full}>Sản phẩm: {batch.productName}</p>
           ) : (
             <div className={styles.full}>
+              {sourceId &&
+                picked === undefined &&
+                (source.isError ? (
+                  <p role="alert">
+                    Không thể mở sản phẩm từ liên kết này. Chọn sản phẩm thuộc vườn của bạn.
+                  </p>
+                ) : source.isPending ? (
+                  <p role="status">Đang kiểm tra sản phẩm đã chọn…</p>
+                ) : null)}
               <QueryContent
                 query={products}
                 empty={(data) => !data.items.length}
@@ -760,19 +820,35 @@ function BatchForm({
                   <>
                     <Control
                       {...input}
-                      key={productPage}
                       as="select"
+                      value={selected?.id ?? ''}
+                      onChange={(event) => {
+                        setPicked(options.find((p) => p.id === event.target.value) ?? null);
+                        setChosenUnit(undefined);
+                      }}
                       name="productId"
                       label="Sản phẩm"
                       required
                     >
                       <option value="">Chọn sản phẩm của bạn</option>
-                      {data.items.map((product) => (
+                      {options.map((product) => (
                         <option key={product.id} value={product.id}>
                           {product.name}
                         </option>
                       ))}
                     </Control>
+                    {selected && (
+                      <div className={boardStyles.productPreview} aria-live="polite">
+                        {selected.cover && (
+                          <Photo media={selected.cover} alt="" ratio="1/1" sizes="56px" />
+                        )}
+                        <span>
+                          <strong>{selected.name}</strong>
+                          <br />
+                          Đơn vị bán · {unitName[selected.unit] ?? selected.unit}
+                        </span>
+                      </div>
+                    )}
                     <ListPager page={productPage} total={data.total} onChange={setProductPage} />
                   </>
                 )}
@@ -821,9 +897,18 @@ function BatchForm({
           <Control
             {...input}
             name="expectedHarvestOn"
+            hint="Khách có thể chọn lô này nếu ngày giao trùng hoặc sau ngày dự kiến thu. Nếu đã thu sớm, nhập sản lượng thực thu."
             label="Ngày dự kiến thu hoạch"
             type="date"
             defaultValue={batch?.expectedHarvestOn}
+          />
+          <Control
+            {...input}
+            name="saleEndsOn"
+            label="Nhận đơn đến"
+            type="date"
+            defaultValue={batch?.saleEndsOn}
+            hint="Tùy chọn. Sau hết ngày này, lô dừng nhận đơn mới. Đơn đã giữ và mã QR vẫn có hiệu lực."
           />
           <Control
             {...input}
@@ -839,7 +924,8 @@ function BatchForm({
             name="expectedUnit"
             label="Đơn vị"
             as="select"
-            defaultValue={batch?.expectedUnit ?? ''}
+            value={chosenUnit ?? batch?.expectedUnit ?? batch?.productUnit ?? selected?.unit ?? ''}
+            onChange={(event) => setChosenUnit(event.target.value)}
           >
             <option value="">Chọn đơn vị</option>
             {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
@@ -863,7 +949,8 @@ function BatchForm({
             : 'Đã có số liệu thực thu? (tùy chọn)'}
         </summary>
         <p className={boardStyles.harvestNote}>
-          Bỏ qua khi mới xuống giống; chỉ nhập khi lô đã thu hoạch thực tế.
+          Chỉ nhập sau khi thu hoạch. Nếu thu sớm, nhập sản lượng thực tế để xác nhận vườn có thể
+          giao từ hôm nay. Nhập 0 khi không thu được hoa.
         </p>
         <div className={boardStyles.formGrid}>
           <Control
@@ -935,7 +1022,8 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
     null,
   );
   const draft = batch.status === 'draft';
-  const unitLabel = unitName[batch.expectedUnit ?? ''] ?? batch.expectedUnit ?? '';
+  const unitLabel =
+    unitName[batch.expectedUnit ?? batch.productUnit ?? ''] ?? batch.expectedUnit ?? '';
   const qtyWithUnit = (value: number | null) =>
     value === null ? null : `${value.toLocaleString('vi-VN')}${unitLabel ? ` ${unitLabel}` : ''}`;
   const total = batch.harvestedQty ?? batch.expectedQty ?? 0;
@@ -1018,7 +1106,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
                 <Command
                   endpoint={endpoint + '/close'}
                   label="Đóng lô"
-                  confirm="Lô chuyển sang trạng thái Đã đóng và không mở lại được."
+                  confirm="Đóng sổ nhật ký và ngừng nhận đơn mới. Đơn đã giữ và mã QR vẫn có hiệu lực. Không thể mở lại lô."
                 />
               )}
             </ActionMenu>
@@ -1063,11 +1151,23 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
                 items={[
                   { label: 'Dự kiến', value: qtyWithUnit(batch.expectedQty) },
                   { label: 'Thực thu', value: qtyWithUnit(batch.harvestedQty) },
-                  { label: 'Đã giữ chỗ', value: qtyWithUnit(batch.reservedQty) },
+                  { label: 'Đang giữ', value: qtyWithUnit(held) },
                   { label: 'Đã giao', value: qtyWithUnit(batch.deliveredQty) },
-                  { label: 'Còn lại', value: qtyWithUnit(batch.availableQty) },
+                  {
+                    label: batch.acceptsNewOrders ? 'Còn có thể đặt' : 'Còn lại',
+                    value: qtyWithUnit(batch.availableQty),
+                  },
+                  ...(batch.expectedHarvestOn
+                    ? [{ label: 'Ngày dự kiến thu', value: date(batch.expectedHarvestOn) }]
+                    : []),
+                  ...(batch.saleEndsOn
+                    ? [{ label: 'Nhận đơn đến', value: date(batch.saleEndsOn) }]
+                    : []),
                 ]}
               />
+              {publicLot && batch.acceptsNewOrders === false && (
+                <p>Đã ngừng nhận đơn mới. Vẫn có thể xem nhật ký qua QR và xử lý đơn đã giữ.</p>
+              )}
               {batch.revokeReason && <p role="status">{batch.revokeReason}</p>}
               {editable && (
                 <Button type="button" tone="secondary" onClick={() => setEditInfo(true)}>

@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { remaining } from './deadline';
+import { paymentRefresh, remaining } from './deadline';
 
 const now = Date.parse('2026-11-28T10:00:00+07:00');
+
+describe('Hạn thanh toán trên tab mở lâu', () => {
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  it('lấy mốc còn hiệu lực gần nhất theo giờ máy chủ, kể cả khi đang đối soát', () => {
+    expect(paymentRefresh(at(0), [null, at(120_000), at(-10), at(3500)], true)).toBe(3750);
+    expect(paymentRefresh(at(0), [at(1)], false)).toBe(1000);
+    expect(paymentRefresh(at(0), [at(86_400_000)], false)).toBe(60_000);
+  });
+  it('hết hạn thì chỉ hỏi lại khi còn biên lai chờ xử lý', () => {
+    expect(paymentRefresh(at(0), [at(-1), at(0)], true)).toBe(60_000);
+    expect(paymentRefresh(at(0), [at(-1), at(0)], false)).toBe(false);
+  });
+});
 
 describe('remaining', () => {
   it('counts whole days and rounds down', () => {

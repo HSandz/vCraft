@@ -122,6 +122,9 @@ export interface PaymentStatus {
   status: 'pending' | 'paid' | 'expired';
   /** Có khoản tiền về nhưng sai số tiền nên đang chờ tài chính đối soát. */
   reviewPending: boolean;
+  receiptPending: boolean;
+  paymentBlocked: boolean;
+  paymentClosed: boolean;
   expiresAt: string | null;
 }
 export interface PaymentMethods {
@@ -215,7 +218,10 @@ export const createOrderPayment = <T>(orderId: string, provider: string) =>
 
 /** Mô phỏng tiền về cho một yêu cầu thanh toán (chỉ chạy khi máy chủ bật chế độ thử nghiệm). */
 export const simulatePayment = (paymentId: string) =>
-  apiFetch<unknown>(`/api/payments/${paymentId}/simulate`, json('POST'));
+  apiFetch<{ id: string; duplicate: boolean; refundPending?: boolean }>(
+    `/api/payments/${paymentId}/simulate`,
+    json('POST'),
+  );
 
 /** Tạo lại yêu cầu thanh toán mới khi yêu cầu cũ đã hết hạn (có khóa idempotency). */
 export const recreatePayment = <T>(paymentId: string) =>

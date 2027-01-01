@@ -6,6 +6,14 @@ Mục **Một ngày ở Tây Tựu** (sáu khung giờ, ảnh ngang và dọc ri
 
 Để kiểm tra, mở `/lang-hoa` trên điện thoại, thử ba liên kết trong trang và đối chiếu ảnh nhật ký với dữ liệu trả về từ API trang chủ. Bản chụp `pub-village` có trong báo cáo `npm run ui:report -- --only pub-village`.
 
+## Tìm hoa theo tháng và mở nhật ký gốc
+
+Chọn tháng bằng nút hoặc phím mũi tên trên [lịch hoa](../../apps/web/src/components/ornament/season-wheel.tsx). Trang giữ tháng trong `?thang=` và liệt kê đủ các loài có dữ liệu, kể cả khi có nhiều hơn sáu loài. Chọn một loài để mở danh mục đúng tháng và loại, hoặc xem các vườn có hoa trong tháng rồi mở bản đồ. Tháng trống vẫn có đường tới toàn bộ chợ.
+
+[Dữ liệu trang chủ](../../apps/api/src/modules/catalog/catalog-home.service.ts) tổng hợp tháng thường có từ sản phẩm công khai, tách tình trạng lô nhận đơn ở ngày đang xem. Ngày ghi cạnh kết quả là mốc kiểm tra khả năng nhận đơn. Hãy kiểm tra nguồn và ngày giao khi mua.
+
+Ảnh tại ruộng do vườn đăng trong nhật ký. [Cách chọn ảnh](../../apps/web/src/features/village/moments.ts) lấy tối đa bốn ảnh khác lô, ưu tiên nhiều công đoạn, sau đó bổ sung vườn khác và lô khác. Ảnh hiện tên vườn, ngày, công đoạn và đường tới đúng mã lô. Thử nhiều lô cùng công đoạn và ít ảnh trong [kiểm thử nhật ký](../../apps/web/src/features/village/moments.test.ts).
+
 ## Bố cục trang Làng (23/12/2026)
 
 Trên [dòng thời gian](../../apps/web/src/features/village/village-page.tsx), số nguồn là liên kết có tên truy cập nêu nhà xuất bản và bài viết. Mở một nguồn để xem mục tương ứng ở cuối trang, rồi dùng liên kết quay lại đúng đoạn đã đọc. [Mã nguồn và điểm quay lại](../../apps/web/src/features/village/citations.ts) tách từng vị trí trích dẫn, kể cả khi một bài được dẫn nhiều lần.

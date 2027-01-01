@@ -112,11 +112,15 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
       const ownOrder = await (await grower.request.get(`/api/orders/${orderId}`)).json();
       const quantity = ownOrder.allocations[0].quantity as number;
       const products = await (await grower.request.get('/api/my/products')).json();
+      const product = products.items.find(
+        (p: { category?: { slug: string } }) => p.category?.slug === 'hoa-cuc',
+      );
+      expect(product).toBeTruthy();
       const headers = { 'X-vCraft-Request': '1' };
       const created = await grower.request.post('/api/my/batches', {
         headers,
         data: {
-          productId: products.items[0].id,
+          productId: product.id,
           name: `Lô dùng cho KB-03 ${randomUUID().slice(0, 8)}`,
           startDate: vnDay(),
           expectedQty: quantity,
@@ -215,7 +219,12 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await expect(owner).toHaveURL('/khach-hang');
     await owner.goto('/quan-ly/ho-so');
     await expect(owner.getByRole('heading', { name: 'Hồ sơ bị từ chối' })).toBeVisible();
+    await expect(owner.getByRole('link', { name: 'Bổ sung ảnh', exact: true })).toHaveAttribute(
+      'href',
+      '#minh-chung',
+    );
     await owner.getByLabel('Địa chỉ vườn', { exact: true }).fill('Thửa 6, phường Tây Tựu, Hà Nội');
+    await expect(owner.getByRole('button', { name: 'Lưu trước khi nộp lại' })).toBeVisible();
     await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
     await expect(owner.getByRole('status').filter({ hasText: 'Đã lưu hồ sơ' })).toBeVisible();
     await owner.getByRole('button', { name: 'Nộp lại hồ sơ' }).click();

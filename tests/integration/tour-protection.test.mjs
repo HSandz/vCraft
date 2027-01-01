@@ -246,6 +246,11 @@ describe('Tham quan: vườn hủy buổi và khách báo vườn không đón',
 
     await travel(slot.at('08:00:00'));
     const proof = (await view(buyer, toRefund.code)).gateCode.split('.')[1];
+    const upcoming = async (who) =>
+      (await who.client.get('/api/my/buyer-dashboard')).body.upcomingTours;
+    expect((await upcoming(buyer)).find((ticket) => ticket.id === toRefund.id)).toMatchObject({
+      refreshAfterMs: 2 * 60 * 60 * 1000,
+    });
     expect((await view(buyer, toRefund.code)).canReport).toBe(true);
     const foreign = { version: 2, reason: 'Không phải vé của tôi' };
     expect((await write(buyer2.client, reportPath(toRefund), foreign)).status).toBe(404);
@@ -254,6 +259,7 @@ describe('Tham quan: vườn hủy buổi và khách báo vườn không đón',
     expect(reported.status, JSON.stringify(reported.body)).toBe(200);
     expect(reported.body).toMatchObject({ canReport: false, canCancel: false, gateCode: null });
     expect(reported.body.reportedAt).toBeTruthy();
+    expect((await upcoming(buyer)).some((ticket) => ticket.id === toRefund.id)).toBe(false);
     expect((await report(buyer, toRefund)).body.code).toBe('ALREADY_REPORTED');
     expect(await notices(coordinator.email, 'tour.reported')).toBe(1);
     expect(await notices(farm.email, 'tour.reported')).toBe(1);
@@ -265,6 +271,16 @@ describe('Tham quan: vườn hủy buổi và khách báo vườn không đón',
 
     // Buổi vừa kết thúc: nhắc khách đúng một lần, chưa chi tiền.
     await travel(slot.at('10:00:00'));
+    expect((await upcoming(buyer2)).some((ticket) => ticket.id === silent.id)).toBe(false);
+    expect(await view(buyer2, silent.code)).toMatchObject({
+      gateCode: null,
+      qrImage: null,
+      visitEnded: true,
+      canReport: true,
+    });
+    expect(
+      (await buyer2.client.get('/api/tour-bookings')).body.items.find((b) => b.id === silent.id),
+    ).toMatchObject({ visitEnded: true });
     await ctx.sweep();
     await ctx.sweep();
     expect(await notices(buyer2.email, 'tour.no_show_warning')).toBe(2);
@@ -369,5 +385,147 @@ describe('Tham quan: vườn hủy buổi và khách báo vườn không đón',
     const done = await mine('resolved');
     expect(done).toHaveLength(2);
     expect(done.every((i) => i.canResolve === false)).toBe(true);
+  });
+
+  it('khung phải đủ thời lượng và thay giá phải xác nhận lại, không chiếm suất cuối', async () => {
+    const expPath = `/api/my/tour-experiences/${experienceId}`;
+    const invalidSlot = await farm.client.post(expPath + '/slots', {
+      visitDate: day(ctx.clock, 1),
+      startTime: '08:00',
+      endTime: '09:59',
+      maxGuests: 1,
+    });
+    expect(invalidSlot.status).toBe(422);
+    expect(invalidSlot.body.fields.endTime[0]).toContain('120');
+    const slot = await makeSlot(2, 1);
+    const exp = (await farm.client.get('/api/my/tour-experiences')).body.experiences.find(
+      (e) => e.id === experienceId,
+    );
+    const tooLong = await farm.client.put(expPath, {
+      version: exp.version,
+      title: exp.title,
+      type: exp.type,
+      description: exp.description,
+      durationMinutes: 121,
+      pricePerGuestVnd: exp.pricePerGuestVnd,
+      status: 'active',
+    });
+    expect(tooLong.status).toBe(422);
+    expect(tooLong.body.fields.durationMinutes[0]).toContain('khung');
+    const updated = await farm.client.put(`/api/my/tour-slots/${slot.id}`, {
+      version: (await slotRow(slot.id)).version,
+      maxGuests: 1,
+      status: 'open',
+      priceOverrideVnd: '160000',
+    });
+    expect(updated.status).toBe(200);
+    const path = `/api/tour-slots/${slot.id}/bookings`;
+    const stale = await write(buyer.client, path, {
+      guests: 1,
+      paymentMethod: 'vietqr',
+      expectedTotalVnd: '100000',
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({
+      code: 'TOUR_PRICE_CHANGED',
+      current: { totalVnd: '160000' },
+    });
+    expect((await slotRow(slot.id)).bookedGuests).toBe(0);
+    const revised = await write(buyer.client, path, {
+      guests: 1,
+      paymentMethod: 'vietqr',
+      expectedTotalVnd: '160000',
+    });
+    expect(revised.status).toBe(201);
+    expect(revised.body.booking.totalVnd).toBe('160000');
+    const dashboard = await buyer.client.get('/api/my/buyer-dashboard');
+    expect(dashboard.body.payments).toContainEqual(
+      expect.objectContaining({
+        kind: 'tour',
+        amountVnd: '160000',
+        code: revised.body.booking.code,
+      }),
+    );
+    expect((await slotRow(slot.id)).bookedGuests).toBe(1);
+  });
+
+  it.each(['07:59', '08:05', '08:08'])(
+    'tiền về %s ở suất cũ 08:00–08:05 chỉ hoàn một lần, không cấp mã hay giải ngân',
+    async (time) => {
+      const slot = await makeSlot(3, 2);
+      await travel(slot.at('07:59:00'));
+      const path = `/api/tour-slots/${slot.id}/bookings`;
+      const {
+        body: { booking, payment },
+      } = await write(buyer.client, path, { guests: 1, paymentMethod: 'vietqr' });
+      // Giữ nguyên hạn trả 08:14 của vé cũ để thử độc lập quy tắc đóng cửa.
+      await ctx.database.query(`UPDATE tour_slots SET "endTime" = '08:05' WHERE id = $1`, [
+        slot.id,
+      ]);
+      const blocked = await write(buyer2.client, path, { guests: 1, paymentMethod: 'vietqr' });
+      expect(blocked.body.code).toBe('SLOT_CLOSED');
+      const detail = await buyer.client.get(`/api/tour-experiences/${experienceId}`);
+      expect(detail.body.slots.some((s) => s.id === slot.id)).toBe(false);
+      const pin = (await buyer.client.get('/api/map/artisans')).body.items.find(
+        (p) => p.slug === farm.slug,
+      );
+      expect(pin.experiences.find((e) => e.id === experienceId).nextSlot).toBeNull();
+      expect(await view(buyer, booking.code)).toMatchObject({
+        holdExpired: true,
+        payment: null,
+        gateCode: null,
+      });
+      expect(
+        (await buyer.client.get('/api/my/buyer-dashboard')).body.payments.some(
+          (p) => p.code === booking.code,
+        ),
+      ).toBe(false);
+      await travel(slot.at(time + ':00'));
+      expect((await buyer.client.get(`/api/payments/${payment.id}/status`)).body).toMatchObject({
+        status: 'pending',
+        paymentClosed: true,
+      });
+      const url = `/api/payments/${payment.id}/simulate`;
+      const payments = await Promise.all([buyer.client.post(url), buyer.client.post(url)]);
+      expect(payments.map((p) => p.status)).toEqual([200, 200]);
+      expect(payments.every((p) => p.body.refundPending)).toBe(true);
+      expect(payments.filter((p) => p.body.duplicate)).toHaveLength(1);
+      expect(await view(buyer, booking.code)).toMatchObject({
+        status: 'cancelled',
+        gateCode: null,
+        qrImage: null,
+        payment: null,
+      });
+      expect((await slotRow(slot.id)).bookedGuests).toBe(0);
+      const rows = await ctx.database.query(
+        `SELECT status FROM payment_transactions WHERE "tourBookingId"=$1 AND type='refund'`,
+        [booking.id],
+      );
+      expect(rows).toEqual([{ status: 'refund_pending' }]);
+      await travel(slot.at('08:05:00', 25));
+      await ctx.sweep();
+      expect((await slotRow(slot.id)).bookedGuests).toBe(0);
+      expect(await ledger(booking.id)).toEqual([]);
+      expect((await view(buyer, booking.code)).status).toBe('cancelled');
+    },
+  );
+
+  it('100 vé đã hủy không che vé sắp đón ở phía vườn và khách', async () => {
+    const slot = await makeSlot(5);
+    const current = await book(buyer, slot.id, 1);
+    await ctx.database.query(
+      `INSERT INTO tour_bookings (code, "experienceId", "slotId", "artisanId", "buyerId", guests, "unitPriceVnd", "totalVnd", status, "paymentExpiresAt", "freeCancelHours", "createdAt")
+       SELECT 'TTV-OLD-' || i, "experienceId", "slotId", "artisanId", "buyerId", 1, 100000, 100000, 'cancelled', "paymentExpiresAt", 24, "createdAt" + interval '1 hour'
+       FROM tour_bookings CROSS JOIN generate_series(1,101) AS i WHERE id=$1`,
+      [current.id],
+    );
+    const garden = (await farm.client.get('/api/my/tour-experiences')).body.bookings;
+    const customer = (await buyer.client.get('/api/tour-bookings')).body.items;
+    for (const items of [garden, customer]) {
+      expect(items.filter((b) => b.code.startsWith('TTV-OLD-'))).toHaveLength(100);
+      const ticket = items.find((b) => b.id === current.id);
+      expect(ticket).toMatchObject({ visitEnded: false, holdExpired: false, status: 'confirmed' });
+      expect(ticket.refreshAfterMs).toBeGreaterThan(0);
+    }
   });
 });

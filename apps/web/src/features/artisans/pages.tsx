@@ -194,6 +194,15 @@ export function ArtisansPage() {
   const { params, page, update, setParams } = useFilters();
   const client = useQueryClient();
   const warmFarm = (slug: string) => warmArtisanDetail(client, slug);
+  function mapLink(slug?: string) {
+    const next = new URLSearchParams();
+    if (slug) next.set('vuon', slug);
+    for (const key of ['thang', 'phan-loai', 'tim']) {
+      const value = params.get(key);
+      if (value) next.set(key, value);
+    }
+    return next.size ? '/ban-do?' + next : '/ban-do';
+  }
   const query = useQuery({
     queryKey: ['artisans', params.toString()],
     queryFn: ({ signal }) => getArtisans(params, signal),
@@ -212,12 +221,20 @@ export function ArtisansPage() {
           priority
         />
         <PageIntro title="Nhà vườn Tây Tựu">Tìm người trồng hoa và xem giờ đón khách.</PageIntro>
-        <Link className={styles.mapAction} to="/ban-do">
+        <Link className={styles.mapAction} to={mapLink()}>
           <Icon name="mapPin" />
           Khám phá bản đồ
         </Link>
       </div>
       <CatalogFilters artisan>
+        {params.get('thang') && (
+          <p className={common.count}>
+            Vườn có hoa thường vào mùa tháng {params.get('thang')} ·{' '}
+            <Button type="button" tone="quiet" onClick={() => update('thang', '')}>
+              Bỏ lọc tháng
+            </Button>
+          </p>
+        )}
         {query.isPending ? (
           <Loading label="Đang tìm nhà vườn…" />
         ) : query.isError ? (
@@ -301,7 +318,7 @@ export function ArtisansPage() {
                         <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
                         <Link
                           className={styles.cardMapLink}
-                          to={`/ban-do?vuon=${a.slug}`}
+                          to={mapLink(a.slug)}
                           aria-label="Xem trên bản đồ"
                           title="Xem trên bản đồ"
                         >

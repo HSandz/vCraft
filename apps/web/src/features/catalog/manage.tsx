@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Drawer } from '../../components/drawer';
 import { PanelPresence } from '../../components/panel-presence';
@@ -29,30 +29,17 @@ import manageStyles from './manage.module.css';
 type SortField = 'name' | 'price' | 'stock' | 'status';
 type SortDir = 'asc' | 'desc';
 
-const STATUS_SORT_ORDER: Record<string, number> = {
-  no_variants: 0,
-  visible: 1,
-  draft: 2,
-  hidden: 3,
-};
+const sortFields: SortField[] = ['name', 'price', 'stock', 'status'];
+
+function productListParams(params: URLSearchParams) {
+  const next = new URLSearchParams(params);
+  next.delete('id');
+  next.delete('tao');
+  return next;
+}
 
 function hasActiveVariants(item: ManagedProductRow) {
   return (item.variantCount ?? 0) > 0;
-}
-
-function effectiveStatusKey(item: ManagedProductRow) {
-  if (item.status === 'visible' && !hasActiveVariants(item)) return 'no_variants';
-  return item.status;
-}
-
-function totalStockNumber(item: ManagedProductRow) {
-  return item.stock.reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
-}
-
-function primaryPriceNumber(item: ManagedProductRow) {
-  if (item.wholesaleEnabled !== false && item.referencePrice > 0) return item.referencePrice;
-  if (item.retailEnabled && item.retailPrice != null) return item.retailPrice;
-  return item.referencePrice ?? 0;
 }
 
 function formatPriceRange(item: ManagedProductRow) {
@@ -135,7 +122,14 @@ function ProductWorkspace() {
   const create = params.get('tao') === '1';
   const status = params.get('trang-thai') ?? '';
   const q = params.get('tim') ?? '';
-  const filter = new URLSearchParams({ page: String(page) });
+  const sortField = sortFields.find((field) => field === params.get('sap-xep')) ?? 'name';
+  const sortDir: SortDir = params.get('huong') === 'desc' ? 'desc' : 'asc';
+  const filter = new URLSearchParams({ page: String(page), sort: sortField, dir: sortDir });
+  const listParams = productListParams(params);
+  const editLink = (id: string) =>
+    `${route}?${new URLSearchParams({ id, ...Object.fromEntries(listParams) })}`;
+  const createLink = `${route}?${new URLSearchParams({ tao: '1', ...Object.fromEntries(listParams) })}`;
+  const listLink = listParams.size ? `${route}?${listParams}` : route;
   if (status) filter.set('status', status);
   if (q) filter.set('q', q);
   const list = useWorkspaceQuery<Page<ManagedProductRow>>(
@@ -143,30 +137,18 @@ function ProductWorkspace() {
     !create && !selected,
   );
   const item = useWorkspaceQuery<ProductDetail>(`${endpoint}/${selected ?? ''}`, Boolean(selected));
-  const [sortField, setSortField] = useState<SortField>('name');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const toggleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDir('asc');
-    }
+    const next = new URLSearchParams(listParams);
+    next.set('sap-xep', field);
+    next.set('huong', sortField === field && sortDir === 'asc' ? 'desc' : 'asc');
+    next.delete('trang');
+    setParams(next);
   };
-  const sortedItems = useMemo(() => {
-    const raw = list.data?.items ?? [];
-    const copy = [...raw];
-    const dir = sortDir === 'asc' ? 1 : -1;
-    copy.sort((a, b) => {
-      if (sortField === 'name') return a.name.localeCompare(b.name, 'vi') * dir;
-      if (sortField === 'price') return (primaryPriceNumber(a) - primaryPriceNumber(b)) * dir;
-      if (sortField === 'stock') return (totalStockNumber(a) - totalStockNumber(b)) * dir;
-      const sa = STATUS_SORT_ORDER[effectiveStatusKey(a)] ?? 99;
-      const sb = STATUS_SORT_ORDER[effectiveStatusKey(b)] ?? 99;
-      return (sa - sb || a.name.localeCompare(b.name, 'vi')) * dir;
-    });
-    return copy;
-  }, [list.data?.items, sortField, sortDir]);
+  const clearedFilters = () => {
+    const next = new URLSearchParams(listParams);
+    ['tim', 'trang-thai', 'trang'].forEach((key) => next.delete(key));
+    return next;
+  };
 
   const ariaSort = (field: SortField): 'ascending' | 'descending' | 'none' =>
     sortField !== field ? 'none' : sortDir === 'asc' ? 'ascending' : 'descending';
@@ -182,9 +164,9 @@ function ProductWorkspace() {
             ? item.data?.name || 'Chi tiết sản phẩm'
             : 'Sản phẩm của nhà vườn'
       }
-      back={create || selected ? { to: route, label: 'Danh sách sản phẩm' } : undefined}
+      back={create || selected ? { to: listLink, label: 'Danh sách sản phẩm' } : undefined}
       actions={
-        create || selected ? undefined : <ActionLink to={route + '?tao=1'}>Tạo sản phẩm</ActionLink>
+        create || selected ? undefined : <ActionLink to={createLink}>Tạo sản phẩm</ActionLink>
       }
     >
       {create ? (
@@ -230,9 +212,9 @@ function ProductWorkspace() {
                   ]
                 : []),
             ]}
-            onClear={() => setParams(new URLSearchParams())}
+            onClear={() => setParams(clearedFilters())}
             onFilter={(data, options) => {
-              const next = new URLSearchParams();
+              const next = clearedFilters();
               if (data.get('q')) next.set('tim', String(data.get('q')).trim());
               if (data.get('status')) next.set('trang-thai', String(data.get('status')));
               setParams(next, options);
@@ -248,19 +230,15 @@ function ProductWorkspace() {
             }
             next={
               params.get('tim') || params.get('trang-thai') ? (
-                <Button
-                  type="button"
-                  tone="secondary"
-                  onClick={() => setParams(new URLSearchParams())}
-                >
+                <Button type="button" tone="secondary" onClick={() => setParams(clearedFilters())}>
                   Bỏ lọc để xem tất cả
                 </Button>
               ) : (
-                <ActionLink to={route + '?tao=1'}>Thêm sản phẩm</ActionLink>
+                <ActionLink to={createLink}>Thêm sản phẩm</ActionLink>
               )
             }
           >
-            {() => (
+            {({ items }) => (
               <>
                 <div
                   className={`${manageStyles.tableWrap} ${manageStyles.desktopOnly}`}
@@ -339,10 +317,10 @@ function ProductWorkspace() {
                       </tr>
                     </thead>
                     <tbody>
-                      {sortedItems.map((row) => (
+                      {items.map((row) => (
                         <tr key={row.id}>
                           <th scope="row" className={manageStyles.titleCell}>
-                            <Link to={`${route}?id=${row.id}`} className={manageStyles.rowLink}>
+                            <Link to={editLink(row.id)} className={manageStyles.rowLink}>
                               <span className={styles.tableProduct}>
                                 {row.cover && (
                                   <span className={styles.tableThumb}>
@@ -378,7 +356,7 @@ function ProductWorkspace() {
                           </td>
                           <td className={manageStyles.actionCell}>
                             <ActionMenu compact context={row.name}>
-                              <Link to={`${route}?id=${row.id}`}>
+                              <Link to={editLink(row.id)}>
                                 <Icon name="edit" /> Sửa sản phẩm
                               </Link>
                               {row.status === 'visible' && (
@@ -403,7 +381,7 @@ function ProductWorkspace() {
                       <select
                         className={manageStyles.mobileSortSelect}
                         value={sortField}
-                        onChange={(e) => setSortField(e.target.value as SortField)}
+                        onChange={(e) => toggleSort(e.target.value as SortField)}
                       >
                         <option value="name">Tên sản phẩm</option>
                         <option value="price">Giá bán</option>
@@ -411,16 +389,12 @@ function ProductWorkspace() {
                         <option value="status">Trạng thái</option>
                       </select>
                     </label>
-                    <Button
-                      type="button"
-                      tone="quiet"
-                      onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                    >
+                    <Button type="button" tone="quiet" onClick={() => toggleSort(sortField)}>
                       {sortDir === 'asc' ? 'Tăng dần ↑' : 'Giảm dần ↓'}
                     </Button>
                   </div>
                   <ul className={manageStyles.mobileCards}>
-                    {sortedItems.map((row) => (
+                    {items.map((row) => (
                       <li key={row.id} className={manageStyles.mobileCard}>
                         <div className={manageStyles.mobileThumb}>
                           {row.cover ? (
@@ -430,7 +404,7 @@ function ProductWorkspace() {
                           )}
                         </div>
                         <div className={manageStyles.mobileBody}>
-                          <Link to={`${route}?id=${row.id}`} className={manageStyles.mobileTitle}>
+                          <Link to={editLink(row.id)} className={manageStyles.mobileTitle}>
                             {row.name}
                           </Link>
                           <p className={manageStyles.mobilePrice}>{formatPriceRange(row)}</p>
@@ -443,7 +417,7 @@ function ProductWorkspace() {
                           </div>
                         </div>
                         <ActionMenu compact context={row.name}>
-                          <Link to={`${route}?id=${row.id}`}>
+                          <Link to={editLink(row.id)}>
                             <Icon name="edit" /> Sửa sản phẩm
                           </Link>
                           {row.status === 'visible' && (
@@ -515,7 +489,10 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
                     <p>Cần có ảnh và ít nhất một lô đã công bố hoặc đã đóng.</p>
                     <div className={styles.actions}>
                       {product.publicBatches === 0 && (
-                        <ActionLink tone="secondary" to="/quan-ly/lo?tao=1">
+                        <ActionLink
+                          tone="secondary"
+                          to={`/quan-ly/lo?tao=1&san-pham=${product.id}`}
+                        >
                           Tạo lô hoa mới
                         </ActionLink>
                       )}
@@ -533,7 +510,7 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
                             label="Xóa sản phẩm"
                             danger
                             confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
-                            after={() => setParams({}, { preventScrollReset: true })}
+                            after={() => setParams(productListParams, { preventScrollReset: true })}
                           />
                         </ActionMenu>
                       )}
@@ -634,7 +611,7 @@ function ProductPreview({
             </dd>
           </div>
         </dl>
-        {draft.months.length > 0 && <span>Có hoa tháng {draft.months.join(', ')}</span>}
+        {draft.months.length > 0 && <span>Thường có vào tháng {draft.months.join(', ')}</span>}
       </article>
     </section>
   );
@@ -711,7 +688,11 @@ function ProductForm({
     },
     (saved) => {
       notify.success(product ? 'Đã lưu sản phẩm' : 'Đã tạo sản phẩm mới');
-      if (!product) setParams({ id: saved.id }, { replace: true });
+      if (!product)
+        setParams(
+          (params) => ({ id: saved.id, ...Object.fromEntries(productListParams(params)) }),
+          { replace: true },
+        );
     },
   );
   const input = { errors: write.fields, disabled: write.isPending };
@@ -814,15 +795,25 @@ function ProductForm({
               maxLength={200}
               defaultValue={product?.specNote}
             />
-            <Control
-              {...input}
-              label="Số cành mỗi bó"
-              name="bundleSize"
-              type="number"
-              min={1}
-              max={1000}
-              defaultValue={product?.bundleSize}
-            />
+            {draft.unit === 'bo' && (
+              <Control
+                {...input}
+                label="Số cành mỗi bó"
+                name="bundleSize"
+                hint="Ví dụ, nhập 12 nếu 1 bó có 12 cành."
+                type="number"
+                required
+                min={1}
+                max={1000}
+                defaultValue={product?.bundleSize}
+              />
+            )}
+            {product && product.unit !== draft.unit && (
+              <p role="status">
+                Đổi đơn vị sẽ thay đổi cách đọc giá. Kiểm tra lại giá và quy cách của từng biến thể.
+                Tồn kho và đơn đã chốt giữ nguyên.
+              </p>
+            )}
             <MoneyControl
               {...input}
               label="Giá tham khảo sỉ (đồng)"
@@ -946,7 +937,11 @@ function ProductForm({
             )}
           </fieldset>
           <fieldset>
-            <legend>Tháng có hoa</legend>
+            <legend>Mùa hoa thường có</legend>
+            <p>
+              Giúp khách tìm hoa theo tháng. Bỏ trống nếu chưa rõ mùa. Khách vẫn có thể đặt ngoài
+              mùa khi còn hàng hoặc hỏi vườn về ngày giao sỉ.
+            </p>
             <div className={manageStyles.months}>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
                 <label key={month} className={styles.check}>
@@ -1085,6 +1080,7 @@ function VariantDrawer({
   onClose: () => void;
 }) {
   const formId = useId();
+  const [unit, setUnit] = useState(variant?.unit ?? product.unit);
   const write = useWrite(
     (values: FormData) =>
       variant
@@ -1137,7 +1133,8 @@ function VariantDrawer({
             name="unit"
             label="Đơn vị"
             as="select"
-            defaultValue={variant?.unit ?? product.unit}
+            value={unit}
+            onChange={(event) => setUnit(event.target.value)}
           >
             {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
               <option key={u} value={u}>
@@ -1145,14 +1142,24 @@ function VariantDrawer({
               </option>
             ))}
           </Control>
-          <Control
-            {...input}
-            name="bundleSize"
-            label="Số cành / bó"
-            type="number"
-            min={1}
-            defaultValue={variant?.bundleSize}
-          />
+          {unit === 'bo' && (
+            <Control
+              {...input}
+              name="bundleSize"
+              label="Số cành mỗi bó"
+              type="number"
+              min={1}
+              max={1000}
+              required
+              hint="Ví dụ, nhập 12 nếu 1 bó có 12 cành."
+              defaultValue={variant?.bundleSize ?? product.bundleSize}
+            />
+          )}
+          {variant && variant.unit !== unit && (
+            <p role="status">
+              Tồn kho không tự quy đổi. Kiểm tra lại số lượng và giá theo đơn vị mới trước khi lưu.
+            </p>
+          )}
           <MoneyControl
             {...input}
             name="wholesalePrice"

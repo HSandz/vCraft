@@ -1,5 +1,6 @@
-import { allocationSubtotal } from '../payments/money.js';
-import { shortRefundVnd } from './short-delivery.js';
+import { readQueries } from '../../common/queries.js';
+import { allocationSubtotal, settlement } from '../payments/money.js';
+import { deliveryRefund } from './short-delivery.js';
 
 import { ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
 import { transactionRepository } from '../operations/idempotency.js';
@@ -23,9 +24,13 @@ import { MediaService } from '../media/media.service.js';
 
 import { Review } from '../reviews/review.entities.js';
 import { deliveryReferenceDate, isWithinReviewWindow } from '../reviews/review-rules.js';
+import { acceptsNewOrders, batchCapacity } from '../traceability/batch-rules.js';
 import { Batch } from '../traceability/traceability.entities.js';
 
-import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { Dispute } from '../disputes/dispute.entities.js';
+import { Shipment } from '../logistics/logistics.entities.js';
+import { RfqLineItem } from '../quotations/quotation-lines.entities.js';
+import { Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 
 import { Allocation, AllocationBatch, AllocationNote, Order } from './order.entities.js';
 import { ComplaintsService } from './complaints.service.js';
@@ -92,17 +97,6 @@ export class OrderQueryService {
     private readonly clock: Clock,
     @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
-
-  private async cards(artisanIds: string[]) {
-    const rows = await transactionRepository(this.profiles).findBy({ id: In(artisanIds) });
-    const avatars = await this.media.forOwners('artisan-avatar', artisanIds);
-    return new Map(
-      rows.map((p) => [
-        p.id,
-        { slug: p.slug, name: p.name, avatar: avatars.get(p.id)?.[0] ?? null },
-      ]),
-    );
-  }
 
   async list(
     user: AuthUser,
@@ -180,8 +174,29 @@ export class OrderQueryService {
         const mine = isFarm
           ? allAllocations.filter((a) => a.orderId === o.id && a.artisanId === profile?.id)
           : parts;
+        const active = mine
+          .filter((a) => ['pending', 'in_production', 'packed', 'in_transit'].includes(a.status))
+          .sort((a, b) => a.committedOn.localeCompare(b.committedOn));
+        const units = Array.from(
+          new Set(mine.flatMap((a) => a.contractSnapshot?.lines?.map((l) => l.unit) ?? [r.unit])),
+        );
         return {
           id: o.id,
+          units,
+          unitTotals: units.map((unit) => ({
+            unit,
+            quantity: mine.reduce(
+              (total, part) =>
+                total +
+                (part.contractSnapshot?.lines
+                  ?.filter((l) => l.unit === unit)
+                  .reduce((n, l) => n + l.quantity, 0) ?? (unit === r.unit ? part.quantity : 0)),
+              0,
+            ),
+          })),
+          committedOn: active[0]?.committedOn ?? null,
+          lateParts: active.filter((a) => isLate(a, today)).length,
+          ...(isFarm ? { workStatus: active[0]?.status ?? mine[0]?.status } : {}),
           requestId: r.id,
           code: r.code,
           title: r.title,
@@ -209,15 +224,18 @@ export class OrderQueryService {
       where: { orderId },
       order: { createdAt: 'ASC' },
     });
-    const [notes, links] = await Promise.all([
-      transactionRepository(this.notes).find({
-        where: { allocationId: In(rows.map((r) => r.id)) },
-        order: { createdAt: 'ASC' },
-      }),
-      transactionRepository(this.allocationBatches).findBy({
-        allocationId: In(rows.map((r) => r.id)),
-      }),
-    ]);
+    const [notes, links] = await readQueries(
+      transactionRepository(this.notes).manager,
+      () =>
+        transactionRepository(this.notes).find({
+          where: { allocationId: In(rows.map((r) => r.id)) },
+          order: { createdAt: 'ASC' },
+        }),
+      () =>
+        transactionRepository(this.allocationBatches).findBy({
+          allocationId: In(rows.map((r) => r.id)),
+        }),
+    );
     const batches = await transactionRepository(this.batches).findBy({
       id: In(links.map((l) => l.batchId)),
     });
@@ -229,23 +247,55 @@ export class OrderQueryService {
 
   private async allocationView(
     orderId: string,
+    commissionBps: number,
     filter: (a: Allocation) => boolean,
     audience: 'buyer' | 'artisan' | 'admin',
+    canReadDispute: boolean,
   ) {
     const now = this.clock.now();
     const today = vnDate(now);
     const { rows, notes, links, batches, products } = await this.allocationRows(orderId);
     const shown = rows.filter(filter);
     const artisanIds = shown.map((a) => a.artisanId);
-    const [cards, profiles, reviews] = await Promise.all([
-      this.cards(artisanIds),
-      transactionRepository(this.profiles).findBy({ id: In(artisanIds) }),
-      audience === 'buyer' && shown.length > 0
-        ? transactionRepository(this.reviews).findBy({
-            allocationId: In(shown.map((a) => a.id)),
-          })
-        : Promise.resolve([]),
-    ]);
+    const manager = transactionRepository(this.allocations).manager;
+    const lineIds = shown.flatMap(
+      (a) => a.contractSnapshot?.lines?.map((l) => l.rfqLineItemId) ?? [],
+    );
+    const categories = lineIds.length
+      ? await manager.find(RfqLineItem, {
+          select: { id: true, categoryId: true },
+          where: { id: In(lineIds) },
+        })
+      : [];
+    const disputes = await manager.find(Dispute, {
+      select: {
+        id: true,
+        allocationId: true,
+        status: true,
+        vendorResponseDueAt: true,
+        replacementDueAt: true,
+      },
+      where: {
+        allocationId: In(shown.map((a) => a.id)),
+        status: In(['awaiting_vendor_response', 'under_mediation', 'resolved', 'closed']),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    const openTrips = await manager.find(Shipment, {
+      select: { allocationId: true, id: true, replacementDisputeId: true },
+      where: { allocationId: In(shown.map((a) => a.id)), status: In(['planned', 'in_transit']) },
+    });
+    const [avatars, profiles, reviews] = await readQueries(
+      manager,
+      () => this.media.forOwners('artisan-avatar', artisanIds),
+      () => transactionRepository(this.profiles).findBy({ id: In(artisanIds) }),
+      () =>
+        audience === 'buyer' && shown.length > 0
+          ? transactionRepository(this.reviews).findBy({
+              allocationId: In(shown.map((a) => a.id)),
+            })
+          : Promise.resolve([]),
+    );
     const accounts = await transactionRepository(this.accounts).findBy({
       id: In(profiles.map((p) => p.accountId)),
     });
@@ -253,9 +303,21 @@ export class OrderQueryService {
     const complaints =
       audience === 'artisan' ? null : await this.complaints.byAllocation(shown.map((a) => a.id));
     return shown.map((a) => {
+      const refund = deliveryRefund(allocationSubtotal(a), a);
+      // Quyết định giao bù đóng hồ sơ trước khi chuyến kết thúc. Không lấy nhầm lần khiếu nại trước.
+      const claims = disputes.filter((d) => d.allocationId === a.id);
+      const replacement = openTrips.find((t) => t.allocationId === a.id && t.replacementDisputeId);
+      const claim =
+        claims.find((d) => d.status !== 'closed') ??
+        claims.find((d) => d.id === replacement?.replacementDisputeId) ??
+        claims[0];
+      const replacing =
+        claim?.status === 'closed' && claim.id === replacement?.replacementDisputeId;
       const profile = profiles.find((p) => p.id === a.artisanId);
       const account = accounts.find((x) => x.id === profile?.accountId);
-      const card = cards.get(a.artisanId);
+      const card = profile
+        ? { slug: profile.slug, name: profile.name, avatar: avatars.get(profile.id)?.[0] ?? null }
+        : null;
       const review = reviews.find((r) => r.allocationId === a.id) ?? null;
       const canReview =
         audience === 'buyer' &&
@@ -270,6 +332,33 @@ export class OrderQueryService {
             ? { ...card, name: a.contractSnapshot.farmName }
             : (card ?? null),
         contractSnapshot: a.contractSnapshot,
+        lineCategories: Object.fromEntries(
+          (a.contractSnapshot?.lines ?? []).map((l) => [
+            l.rfqLineItemId,
+            categories.find((c) => c.id === l.rfqLineItemId)?.categoryId,
+          ]),
+        ),
+        disputeId: canReadDispute ? (claim?.id ?? null) : null,
+        disputeStatus: replacing ? 'replacement' : (claim?.status ?? null),
+        disputeDueAt: replacing
+          ? claim.replacementDueAt
+          : claim?.status === 'awaiting_vendor_response'
+            ? claim.vendorResponseDueAt
+            : null,
+        replacementShipmentId: replacing ? replacement.id : null,
+        hasOpenShipment: openTrips.some((t) => t.allocationId === a.id),
+        ...(audience === 'admin' && a.status === 'in_transit' && a.deliveredQty
+          ? {
+              shortRefundPreviewVnd:
+                !a.deliveredItems &&
+                !a.contractSnapshot?.lines?.length &&
+                links.filter((l) => l.allocationId === a.id && l.allocatedQty > 0).length > 1
+                  ? null
+                  : (refund?.toString() ?? null),
+            }
+          : {}),
+        lineSources: a.lineSources,
+        deliveredItems: a.deliveredItems,
         // QT-BG-21, QĐ-24: khách mua của đơn thấy địa chỉ vườn và số điện thoại của nhà vườn có phần phân bổ.
         contact:
           audience === 'artisan'
@@ -278,6 +367,15 @@ export class OrderQueryService {
         quantity: a.quantity,
         unitPrice: a.unitPrice,
         total: Number(allocationSubtotal(a)),
+        ...(a.status === 'delivered' && audience === 'buyer' && refund !== null
+          ? {
+              netAfterFeesVnd: settlement(
+                allocationSubtotal(a),
+                refund,
+                commissionBps,
+              ).net.toString(),
+            }
+          : {}),
         committedOn: a.committedOn,
         status: a.status,
         inspectionEndsAt: a.inspectionEndsAt,
@@ -289,9 +387,7 @@ export class OrderQueryService {
         // Đơn thương mại chốt giao thiếu: số tiền được hoàn cho phần chưa giao khi quyết toán.
         ...(a.shortfallReason && audience !== 'artisan'
           ? {
-              shortRefundVnd: Number(
-                shortRefundVnd(allocationSubtotal(a), a.quantity, a.deliveredQty),
-              ),
+              shortRefundVnd: refund === null ? null : Number(refund),
             }
           : {}),
         cancelReason: a.cancelReason,
@@ -323,6 +419,16 @@ export class OrderQueryService {
                   name: b.name,
                   productName: products.find((p) => p.id === b.productId)?.name ?? '',
                   allocatedQty: l.allocatedQty,
+                  unit: b.expectedUnit ?? products.find((p) => p.id === b.productId)?.unit,
+                  status: b.status,
+                  tracked: (b.harvestedQty ?? b.expectedQty) !== null,
+                  ...(audience === 'artisan'
+                    ? {
+                        availableQty: batchCapacity(b).availableQty,
+                        saleEndsOn: b.saleEndsOn,
+                        acceptsNewOrders: acceptsNewOrders(b, today),
+                      }
+                    : {}),
                 }
               : null;
           })
@@ -359,8 +465,10 @@ export class OrderQueryService {
     // QT-PB-13: nhà vườn chỉ thấy phần của mình, không thấy đơn giá hay số lượng của nhà vườn khác.
     const allocations = await this.allocationView(
       orderId,
+      order.commissionBps,
       (a) => audience !== 'artisan' || a.artisanId === myArtisanId,
       audience,
+      audience !== 'artisan' || user.farm?.isOwner === true,
     );
     const all = await transactionRepository(this.allocations).findBy({ orderId });
     const summary = summarizeOrderFulfillment(all, request.status);
@@ -384,6 +492,8 @@ export class OrderQueryService {
       requestQuantity: request.quantity,
       orderQuantity: order.quantity,
       neededOn: request.neededOn,
+      categoryId: request.categoryId,
+      deliveryTimeSlot: request.deliveryTimeSlot,
       receiveMethod: request.receiveMethod,
       deliveryAddress: request.deliveryAddress,
       acceptedAt: request.acceptedAt?.toISOString() ?? null,
@@ -397,7 +507,14 @@ export class OrderQueryService {
       },
       allocations,
     };
-    if (audience === 'artisan') return view;
+    if (audience === 'artisan')
+      return {
+        ...view,
+        canViewRequest: await transactionRepository(this.requests).manager.existsBy(Invitation, {
+          requestId: request.id,
+          artisanId: myArtisanId!,
+        }),
+      };
     return {
       ...view,
       // QT-PB-18: lịch sử điều phối lại kèm lý do và việc cần khách xác nhận; nhà vườn không nhận khóa này.

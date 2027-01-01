@@ -17,8 +17,13 @@ import {
   PaymentTransaction,
 } from '../payments/payments.entities.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
-import { TourBooking } from './tourism.entities.js';
-import { tourBookingTransitions, type TourBookingStatus } from './tourism-rules.js';
+import { TourBooking, TourExperience, TourSlot } from './tourism.entities.js';
+import {
+  fitsVisit,
+  hasSlotEnded,
+  tourBookingTransitions,
+  type TourBookingStatus,
+} from './tourism-rules.js';
 
 export type TourBookingRow = TourBooking;
 
@@ -119,6 +124,18 @@ export class TourismSettlementService {
   async receive(provider: GatewayProvider, event: GatewayEvent, intent: TourIntent) {
     return this.database.transaction(async (manager) => {
       const payments = manager.getRepository(PaymentTransaction);
+      // Cùng thứ tự khóa với hủy/thu hồi chỗ. Kiểm tra sự kiện sau khi lấy khóa để nhận lặp đồng thời cũng an toàn.
+      const bookings = manager.getRepository(TourBooking);
+      const stub = await bookings.findOne({
+        select: { slotId: true },
+        where: { id: intent.tourBookingId },
+      });
+      if (!stub) throw conflict('Không tìm thấy lịch đặt tham quan.');
+      const slot = await manager.getRepository(TourSlot).findOne({
+        where: { id: stub.slotId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!slot) throw conflict('Không tìm thấy khung giờ tham quan.');
       const past = await payments.findOne({
         select: { id: true, paymentRef: true, amountVnd: true, status: true },
         where: { provider, externalEventId: event.externalEventId },
@@ -135,9 +152,20 @@ export class TourismSettlementService {
         .findOne({ where: { id: intent.tourBookingId }, lock: { mode: 'pessimistic_write' } });
       if (!booking) throw conflict('Không tìm thấy lịch đặt tham quan.');
 
+      const experience = await manager.findOneOrFail(TourExperience, {
+        select: { durationMinutes: true },
+        where: { id: slot.experienceId },
+      });
+      const now = this.clock.now();
+      const tooShort = !fitsVisit(slot, experience.durationMinutes);
+      const late =
+        intent.expiresAt <= now ||
+        booking.paymentExpiresAt <= now ||
+        hasSlotEnded(slot.visitDate, slot.endTime, now);
       const refund =
         intent.amountVnd !== event.amountVnd ||
-        intent.expiresAt <= this.clock.now() ||
+        late ||
+        tooShort ||
         booking.status !== 'pending_payment';
 
       const transactionId = await insertIfAbsent(manager, PaymentTransaction, {
@@ -162,6 +190,33 @@ export class TourismSettlementService {
         metadata: { intentId: intent.id, tourBookingId: booking.id },
       });
       if (refund) {
+        if ((late || tooShort) && booking.status === 'pending_payment') {
+          const reason = late
+            ? 'Thanh toán đến sau hạn giữ chỗ hoặc sau giờ đón khách. Tiền đang chờ đối soát hoàn.'
+            : 'Khung giờ không đủ thời lượng trải nghiệm. Tiền đang chờ đối soát hoàn.';
+          await manager.getRepository(TourSlot).update(slot.id, {
+            bookedGuests: slot.bookedGuests - booking.guests,
+            version: slot.version + 1,
+          });
+          await bookings.update(booking.id, { cancelReason: reason });
+          await this.transition(manager, booking, 'cancelled', null, reason);
+          const farm = await manager.getRepository(ArtisanProfile).findOne({
+            select: { accountId: true },
+            where: { id: booking.artisanId },
+          });
+          if (farm)
+            await this.notifications.notify(manager, [farm.accountId], {
+              type: 'tour.hold_expired',
+              title: `Đã trả ${booking.guests} chỗ của vé ${booking.code}`,
+              body: reason,
+              link: '/quan-ly/tham-quan?buoi=all&tim=' + encodeURIComponent(booking.code),
+            });
+        }
+        await this.notifications.notify(manager, [booking.buyerId], {
+          type: 'tour.refund_pending',
+          title: `Khoản thanh toán vé ${booking.code} đang chờ đối soát hoàn`,
+          link: `/ve-tham-quan/${booking.code}`,
+        });
         await this.notifications.notifyAdmins(
           manager,
           {
@@ -191,7 +246,7 @@ export class TourismSettlementService {
         await this.notifications.notify(manager, [farm.accountId], {
           type: 'tour.confirmed',
           title: `Có khách đặt tham quan mới (${booking.code})`,
-          link: '/quan-ly/tham-quan',
+          link: '/quan-ly/tham-quan?buoi=all&tim=' + encodeURIComponent(booking.code),
         });
       }
       return { id: transaction.id, duplicate: false, refundPending: false };

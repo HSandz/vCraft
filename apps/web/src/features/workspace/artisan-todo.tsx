@@ -1,12 +1,20 @@
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Sparkline } from '../../components/sparkline';
 import { Empty, Skeleton, SkeletonCard, StatusPill } from '../../components/ui';
 import { date, dateTime, unitName, vnDay } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { QueryContent } from './layout';
-import { useArtisanWorkOverview, type OverviewTile } from './work-items';
+import {
+  jobLabels,
+  jobKinds,
+  jobDeadline,
+  operationLink,
+  partAmount,
+  partTask,
+} from './farm-overview-model';
+import { useArtisanWorkOverview, type FarmOperation, type OverviewTile } from './work-items';
 import rows from './admin-overview.module.css';
 import styles from './workspace.module.css';
 
@@ -219,7 +227,16 @@ function TodoGroup({
 export function ArtisanTodo() {
   const user = useSession().data?.user;
   const { query } = useArtisanWorkOverview(user);
-  const [selected, setSelected] = useState('');
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('viec') ?? '';
+  const [expanded, setExpanded] = useState(false);
+  function select(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set('viec', value);
+    else next.delete('viec');
+    setParams(next, { preventScrollReset: true, replace: true });
+    setExpanded(false);
+  }
 
   return (
     <section className={rows.card} aria-labelledby="artisan-todo">
@@ -236,8 +253,19 @@ export function ArtisanTodo() {
         }
       >
         {(work) => {
+          const jobs = work.operations ?? [];
+          const waiting = jobs.filter((job) => job.state === 'waiting').length;
+          const channel = (job: FarmOperation) =>
+            job.state === 'waiting' ? 'Đang chờ' : jobKinds[job.kind];
+          const route = selected === 'giao';
+          const actionable = (job: FarmOperation) => job.state !== 'waiting' && job.kind !== 'tour';
           const chips = [
-            ['Phần việc', work.allocations.total],
+            ['Đơn sỉ', work.allocations.total + jobs.filter((j) => channel(j) === 'Đơn sỉ').length],
+            ...['Đơn lẻ', 'Giao hàng', 'Tham quan'].map((kind) => [
+              kind,
+              jobs.filter((j) => channel(j) === kind).length,
+            ]),
+            ['Đang chờ', waiting],
             ['Chào giá', work.awaitingBid.total],
             ['Đề nghị', work.reallocations.total],
             ['Lô nháp', work.draftBatches.total],
@@ -252,12 +280,20 @@ export function ArtisanTodo() {
                 title="Mọi việc đã xong."
                 action={{ label: 'Quản lý sản phẩm', to: '/quan-ly/san-pham' }}
               >
-                Hiện không có yêu cầu chào giá, phần việc hay lô nháp nào đang chờ xử lý.
+                Hiện không có đơn sỉ, đơn lẻ, lịch đón khách, chào giá hay lô nháp cần xử lý.
               </Empty>
             );
           }
-          const current = chips.some(([label]) => label === selected) ? selected : '';
-          const on = (label: string) => !current || current === label;
+          const current = route
+            ? 'giao'
+            : chips.some(([label]) => label === selected)
+              ? selected
+              : '';
+          const on = (label: string) =>
+            route ? label === 'Đơn sỉ' : !current || current === label;
+          const filtered = jobs.filter((job) => (route ? actionable(job) : on(channel(job))));
+          const visible = expanded ? filtered : filtered.slice(0, 6);
+          const open = work.allocations.total + jobs.filter(actionable).length;
 
           return (
             <>
@@ -267,13 +303,65 @@ export function ArtisanTodo() {
                     key={label}
                     type="button"
                     aria-pressed={(current || 'Tất cả') === label}
-                    onClick={() => setSelected(label === 'Tất cả' ? '' : label)}
+                    onClick={() => select(label === 'Tất cả' ? '' : label)}
                   >
                     {label} <span>{count.toLocaleString('vi-VN')}</span>
                   </button>
                 ))}
               </div>
-              {on('Phần việc') && work.allocations.items.length > 0 && (
+              {route && (
+                <p className={rows.more}>
+                  Cần giao · {open} việc{' '}
+                  <button type="button" onClick={() => select('')}>
+                    Bỏ lọc
+                  </button>
+                </p>
+              )}
+              {filtered.length > 0 && (
+                <TodoGroup
+                  name={current === 'Đang chờ' ? 'Đang chờ bên khác' : 'Đơn hàng và lịch hẹn'}
+                  short="operations"
+                  total={filtered.length}
+                  shown={filtered.length}
+                  all="/quan-ly"
+                  allLabel="Tất cả"
+                >
+                  {visible.map((job) => (
+                    <TodoRow
+                      key={job.kind + job.id}
+                      to={operationLink(job)}
+                      title={job.title}
+                      meta={`${jobKinds[job.kind]} · ${job.code}`}
+                      late={job.state === 'issue' || (job.late && job.state !== 'waiting')}
+                      status={
+                        <StatusPill
+                          status={
+                            job.state === 'issue'
+                              ? 'overdue'
+                              : job.state === 'moving'
+                                ? 'in_transit'
+                                : 'pending'
+                          }
+                          label={jobLabels[job.action]}
+                        />
+                      }
+                      due={<span>{jobDeadline(job)}</span>}
+                    />
+                  ))}
+                  {filtered.length > 6 && (
+                    <li>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpanded((old) => !old)}
+                      >
+                        {expanded ? 'Thu gọn' : `Xem thêm ${filtered.length - visible.length} việc`}
+                      </button>
+                    </li>
+                  )}
+                </TodoGroup>
+              )}
+              {on('Đơn sỉ') && work.allocations.items.length > 0 && (
                 <TodoGroup
                   name="Phần việc cần bắt đầu hoặc giao"
                   short="work"
@@ -295,13 +383,8 @@ export function ArtisanTodo() {
                         late={item.late}
                         to={`/quan-ly/phan-viec/${item.orderId}`}
                         title={item.title}
-                        meta={`${item.code}, ${quantity(item.quantity, item.unit)}`}
-                        status={
-                          <StatusPill
-                            status={item.status}
-                            label={item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'}
-                          />
-                        }
+                        meta={`${item.code}, ${partAmount(item)}`}
+                        status={<StatusPill status={item.status} label={partTask(item)} />}
                         due={
                           <>
                             <span>Hạn cam kết {date(item.committedOn)}</span>

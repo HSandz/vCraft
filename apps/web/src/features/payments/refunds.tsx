@@ -11,6 +11,7 @@ import { ListPager, useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
+import { formatWaitTime } from '../workspace/wait-time';
 import workspace from '../workspace/workspace.module.css';
 import {
   providers,
@@ -187,29 +188,33 @@ export function RefundReminder() {
 function buildAdminColumns(factor: FactorGateState, paid: boolean): Column<AdminRefund>[] {
   const base: Column<AdminRefund>[] = [
     {
-      key: 'customer',
-      header: 'Khách',
+      key: 'code',
+      header: 'Đơn hoặc vé',
       title: true,
       cell: (item) => (
-        <>
-          {item.customer.name}
-          <span className={styles.sub}>{item.customer.phone}</span>
-          <span className={styles.sub}>
-            <Email address={item.customer.email} />
-          </span>
-        </>
+        <div>
+          <PaymentRefCell code={item.code} what={item.channel === 'tour' ? 'mã vé' : 'mã đơn'} />
+          {!paid && <span className={styles.refundWait}>{formatWaitTime(item.createdAt)}</span>}
+        </div>
       ),
     },
     {
-      key: 'code',
-      header: 'Đơn hoặc vé',
+      key: 'amount',
+      header: 'Số tiền',
+      numeric: true,
+      cell: (item) => <strong className={styles.refundAmount}>{vnd(item.amountVnd)}</strong>,
+    },
+    {
+      key: 'customer',
+      header: 'Khách',
       cell: (item) => (
         <div>
-          <PaymentRefCell code={item.code} what="mã đơn" />
-          <span className={styles.sub}>
-            {refundChannels[item.channel]}, khách trả qua{' '}
-            {item.originProviders.map((provider) => providers[provider] ?? 'thu hộ').join(', ')}
-          </span>
+          {item.customer.name}
+          <details className={styles.refundContact}>
+            <summary>Liên hệ</summary>
+            <span className={styles.sub}>{item.customer.phone}</span>
+            <Email address={item.customer.email} />
+          </details>
         </div>
       ),
     },
@@ -220,11 +225,15 @@ function buildAdminColumns(factor: FactorGateState, paid: boolean): Column<Admin
         const plan = evaluateRefund(item, factor);
         return (
           <div className={styles.state}>
+            <span className={styles.sub}>
+              {refundChannels[item.channel]}, khách trả qua{' '}
+              {item.originProviders.map((provider) => providers[provider] ?? 'thu hộ').join(', ')}
+            </span>
             <span>{plan.channelSummary}</span>
-            {plan.conditionNote && (
+            {plan.conditionNote && !plan.needsFactor && (
               <span
                 className={
-                  plan.needsBankAccount || plan.needsFactor || plan.needsFactorRetry
+                  plan.needsBankAccount || plan.needsFactorRetry
                     ? styles.conditionWarn
                     : styles.conditionNote
                 }
@@ -241,12 +250,6 @@ function buildAdminColumns(factor: FactorGateState, paid: boolean): Column<Admin
       header: 'Phát sinh',
       nowrap: true,
       cell: (item) => <DateTimeCell value={item.createdAt} />,
-    },
-    {
-      key: 'amount',
-      header: 'Số tiền',
-      numeric: true,
-      cell: (item) => <span className={styles.moneyCell}>{vnd(item.amountVnd)}</span>,
     },
   ];
   if (!paid) return base;

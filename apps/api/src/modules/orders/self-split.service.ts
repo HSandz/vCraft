@@ -136,6 +136,7 @@ export class SelfSplitService {
           allocation,
           allocation.artisanId,
           [...quantities].map(([batchId, allocatedQty]) => ({ batchId, allocatedQty })),
+          vnDate(this.clock.now()),
         );
     }
   }

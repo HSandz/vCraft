@@ -673,6 +673,13 @@ a.creditTag {
   font-size: var(--text-sm);
   color: var(--muted);
 }
+@media (max-width: 767px) {
+  .buyPanel > p a[href='#buy-wholesale'] {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
 .buyPanel > a {
   justify-self: start;
 }

@@ -1,3 +1,4 @@
+import { readQueries } from '../../common/queries.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { ServiceUnavailableException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -57,8 +58,10 @@ import {
   calculateTourPrice,
   canFreeCancel,
   canReportNoHost,
+  fitsVisit,
   generateTourBookingCode,
   hasSlotEnded,
+  ticketWindow,
   noShowDeadline,
   normalizeVisitDate,
   openTourReports,
@@ -90,6 +93,26 @@ const BOOKING_SLOT_COLUMNS = [
   ['s.startTime', 'startTime'],
   ['s.endTime', 'endTime'],
 ] as const;
+
+/** Lịch sử dài không được đẩy vé còn giữ chỗ, đợi đón hoặc chờ xử lý khỏi danh sách. */
+function bookingWindow(manager: EntityManager, field: 'artisanId' | 'buyerId', id: string) {
+  const history = manager
+    .createQueryBuilder(TourBooking, 'past')
+    .select('past.id')
+    .where(`past.${field} = :owner`)
+    .andWhere("past.status IN ('completed','no_show','cancelled')")
+    .orderBy('past.createdAt', 'DESC')
+    .addOrderBy('past.id')
+    .limit(100);
+  return manager
+    .createQueryBuilder(TourBooking, 'b')
+    .where(`b.${field} = :owner`, { owner: id })
+    .andWhere(
+      `(b.status IN ('pending_payment','confirmed','checked_in') OR b.id IN (${history.getQuery()}))`,
+    )
+    .orderBy('b.createdAt', 'DESC')
+    .addOrderBy('b.id');
+}
 
 @Injectable()
 export class TourismService {
@@ -195,26 +218,12 @@ export class TourismService {
       .addSelect('f.address', 'farmAddress')
       .addSelect('ratings.rating', 'rating')
       .addSelect(`ratings.${manager.connection.driver.escape('reviewCount')}`, 'reviewCount')
-      .addSelect(
-        (sub) =>
-          sub
-            .select('COUNT(*)')
-            .from(TourSlot, 's')
-            .where('s.experienceId = e.id')
-            .andWhere("s.status = 'open'")
-            .andWhere('s.visitDate >= :today')
-            .andWhere('s.bookedGuests < s.maxGuests'),
-        'upcomingSlots',
-      )
       .where("e.status = 'active'")
       .andWhere(activeFarmSql('f', 'a'))
-      .andWhere('f.publicReady = true')
-      .setParameter('today', today);
+      .andWhere('f.publicReady = true');
     if (query.artisan) qb.andWhere('f.slug = :artisan', { artisan: query.artisan });
     if (query.type) qb.andWhere('e.type = :type', { type: query.type });
-    qb.orderBy(manager.connection.driver.escape('upcomingSlots'), 'DESC')
-      .addOrderBy('e.createdAt', 'DESC')
-      .addOrderBy('e.id');
+    qb.orderBy('e.createdAt', 'DESC').addOrderBy('e.id');
     const rows = (await withExtras(qb, 'e')).map(({ entity, raw }) => ({
       ...entity,
       farmName: raw.farmName as string,
@@ -222,7 +231,6 @@ export class TourismService {
       farmAddress: raw.farmAddress as string,
       rating: raw.rating === null || raw.rating === undefined ? null : Number(raw.rating),
       reviewCount: Number(raw.reviewCount ?? 0),
-      upcomingSlots: Number(raw.upcomingSlots ?? 0),
     }));
     const expIds = rows.map((r) => r.id);
     const [photos, rawSlots] = await Promise.all([
@@ -255,10 +263,16 @@ export class TourismService {
         effectivePriceVnd: string;
       }[]
     >();
-    const basePriceByExp = new Map(rows.map((r) => [r.id, r.pricePerGuestVnd]));
+    const byId = new Map(rows.map((r) => [r.id, r]));
     for (const slot of rawSlots) {
       const visitDate = normalizeVisitDate(slot.visitDate);
-      if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
+      const experience = byId.get(slot.experienceId);
+      if (
+        !experience ||
+        !fitsVisit(slot, experience.durationMinutes) ||
+        vnSlotTimestamp(visitDate, slot.startTime) <= now
+      )
+        continue;
       const list = slotsByExp.get(slot.experienceId) ?? [];
       list.push({
         id: slot.id,
@@ -268,20 +282,23 @@ export class TourismService {
         maxGuests: slot.maxGuests,
         bookedGuests: slot.bookedGuests,
         spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
-        effectivePriceVnd: slot.priceOverrideVnd ?? basePriceByExp.get(slot.experienceId) ?? '0',
+        effectivePriceVnd: slot.priceOverrideVnd ?? experience.pricePerGuestVnd,
       });
       slotsByExp.set(slot.experienceId, list);
     }
     return {
-      items: rows.map((row) => {
-        const expSlots = slotsByExp.get(row.id) ?? [];
-        return {
-          ...row,
-          photos: photos.get(row.id) ?? [],
-          nextSlot: expSlots[0] ?? null,
-          slots: expSlots,
-        };
-      }),
+      items: rows
+        .map((row) => {
+          const expSlots = slotsByExp.get(row.id) ?? [];
+          return {
+            ...row,
+            photos: photos.get(row.id) ?? [],
+            nextSlot: expSlots[0] ?? null,
+            slots: expSlots,
+            upcomingSlots: expSlots.length,
+          };
+        })
+        .sort((a, b) => b.upcomingSlots - a.upcomingSlots),
     };
   }
 
@@ -327,7 +344,11 @@ export class TourismService {
         spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
         effectivePriceVnd: slot.priceOverrideVnd ?? exp.pricePerGuestVnd,
       }))
-      .filter((slot) => vnSlotTimestamp(slot.visitDate, slot.startTime) > now);
+      .filter(
+        (slot) =>
+          fitsVisit(slot, exp.durationMinutes) &&
+          vnSlotTimestamp(slot.visitDate, slot.startTime) > now,
+      );
     const reviews = await manager
       .getRepository(Review)
       .createQueryBuilder('r')
@@ -393,37 +414,25 @@ export class TourismService {
           })
         : Promise.resolve([] as TourSlot[]),
       withExtras(
-        manager
-          .getRepository(TourBooking)
-          .createQueryBuilder('b')
+        bookingWindow(manager, 'artisanId', profile.id)
           .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
           .innerJoin(TourSlot, 's', 's.id = b.slotId')
           .innerJoin(Account, 'a', 'a.id = b.buyerId')
           .select('b')
           .addSelect('e.title', 'experienceTitle')
+          .addSelect('e.durationMinutes', 'durationMinutes')
           .addSelect('a.fullName', 'buyerName')
           .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
           .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
-          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
-          .where('b.artisanId = :artisanId', { artisanId: profile.id })
-          .orderBy('b.createdAt', 'DESC')
-          .addOrderBy('b.id')
-          .limit(100),
+          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1]),
         'b',
       ),
     ]);
-    // Đếm trên mọi vé của khung (danh sách vé bên dưới chỉ lấy 100 dòng gần nhất).
-    const live = slots.length
-      ? await manager.getRepository(TourBooking).find({
-          select: { slotId: true, status: true, totalVnd: true },
-          where: {
-            slotId: In(slots.map((s) => s.id)),
-            status: In(['pending_payment', 'confirmed', 'checked_in']),
-          },
-        })
-      : [];
+    const live = bookings
+      .map(({ entity }) => entity)
+      .filter((b) => ['pending_payment', 'confirmed', 'checked_in'].includes(b.status));
     const now = this.clock.now();
-    const slotActions = (slot: TourSlot) => {
+    const slotActions = (slot: TourSlot, duration: number) => {
       const mine = live.filter((b) => b.slotId === slot.id);
       const paid = mine.filter((b) => b.status === 'confirmed');
       const upcoming =
@@ -431,7 +440,7 @@ export class TourismService {
         vnSlotTimestamp(normalizeVisitDate(slot.visitDate), slot.startTime) > now;
       return {
         canStop: upcoming && slot.status === 'open',
-        canReopen: upcoming && slot.status === 'closed',
+        canReopen: upcoming && slot.status === 'closed' && fitsVisit(slot, duration),
         canCancel:
           upcoming &&
           !mine.some((b) => b.status === 'checked_in') &&
@@ -451,18 +460,22 @@ export class TourismService {
             ...s,
             visitDate: normalizeVisitDate(s.visitDate),
             spotsLeft: Math.max(0, s.maxGuests - s.bookedGuests),
-            ...slotActions(s),
+            ...slotActions(s, exp.durationMinutes),
           })),
       })),
-      bookings: bookings.map(({ entity, raw }) => ({
-        ...entity,
-        reportResolvedById: undefined,
-        experienceTitle: raw.experienceTitle as string,
-        buyerName: raw.buyerName as string,
-        visitDate: normalizeVisitDate(raw.visitDate as string | Date),
-        startTime: raw.startTime as string,
-        endTime: raw.endTime as string,
-      })),
+      bookings: bookings.map(({ entity, raw }) => {
+        const row = {
+          ...entity,
+          reportResolvedById: undefined,
+          experienceTitle: raw.experienceTitle as string,
+          durationMinutes: Number(raw.durationMinutes),
+          buyerName: raw.buyerName as string,
+          visitDate: normalizeVisitDate(raw.visitDate as string | Date),
+          startTime: raw.startTime as string,
+          endTime: raw.endTime as string,
+        };
+        return { ...row, ...ticketWindow(row, now) };
+      }),
     };
   }
 
@@ -500,6 +513,28 @@ export class TourismService {
       if (current.version !== dto.version) {
         throw conflict('Trải nghiệm đã thay đổi.', 'VERSION_CONFLICT', current);
       }
+      // Tạo và mở lại suất cũng khóa trải nghiệm. Đọc lịch ở đây không đảo thứ tự khóa suất / trải nghiệm.
+      if (dto.durationMinutes !== current.durationMinutes) {
+        const now = this.clock.now();
+        const upcoming = await manager.getRepository(TourSlot).findBy({
+          experienceId: id,
+          visitDate: MoreThanOrEqual(vnDate(now)),
+        });
+        if (
+          upcoming.some(
+            (s) =>
+              (s.status === 'open' || s.bookedGuests > 0) &&
+              !hasSlotEnded(s.visitDate, s.endTime, now) &&
+              !fitsVisit(s, dto.durationMinutes),
+          )
+        ) {
+          throw invalid({
+            durationMinutes: [
+              'Có khung giờ đang mở hoặc có khách ngắn hơn thời lượng này. Hãy kiểm tra lịch đón khách.',
+            ],
+          });
+        }
+      }
       const repo = manager.getRepository(TourExperience);
       await repo.update(id, {
         title: dto.title,
@@ -522,12 +557,14 @@ export class TourismService {
     if (dto.endTime <= dto.startTime) {
       throw invalid({ endTime: ['Giờ kết thúc phải sau giờ bắt đầu.'] });
     }
-    const now = this.clock.now();
-    if (vnSlotTimestamp(dto.visitDate, dto.startTime) <= now) {
-      throw invalid({ startTime: ['Khung giờ tham quan phải ở tương lai.'] });
-    }
     return this.tx(async (manager) => {
-      await this.assertExperienceOwner(manager, user, experienceId, true);
+      const exp = await this.assertExperienceOwner(manager, user, experienceId, true);
+      if (!fitsVisit(dto, exp.durationMinutes)) {
+        throw invalid({ endTime: [`Khung giờ phải đủ ${exp.durationMinutes} phút trải nghiệm.`] });
+      }
+      if (vnSlotTimestamp(dto.visitDate, dto.startTime) <= this.clock.now()) {
+        throw invalid({ startTime: ['Khung giờ tham quan phải ở tương lai.'] });
+      }
       const repo = manager.getRepository(TourSlot);
       const inserted = await repo.insert({
         experienceId,
@@ -550,7 +587,14 @@ export class TourismService {
     return this.tx(async (manager) => {
       const slot = await this.lockSlot(manager, slotId);
       if (!slot) throw notFound('Không tìm thấy khung giờ.');
-      await this.assertExperienceOwner(manager, user, slot.experienceId);
+      const exp = await this.assertExperienceOwner(manager, user, slot.experienceId, true);
+      if (
+        dto.status === 'open' &&
+        (!fitsVisit(slot, exp.durationMinutes) ||
+          vnSlotTimestamp(slot.visitDate, slot.startTime) <= this.clock.now())
+      ) {
+        throw conflict('Khung giờ đã bắt đầu hoặc không đủ thời lượng trải nghiệm.', 'SLOT_CLOSED');
+      }
       if (slot.version !== dto.version) {
         throw conflict('Khung giờ đã thay đổi.', 'VERSION_CONFLICT', slot);
       }
@@ -651,6 +695,7 @@ export class TourismService {
         .createQueryBuilder('e')
         .innerJoin(ArtisanProfile, 'f', 'f.id = e.artisanId')
         .innerJoin(Account, 'a', 'a.id = f.accountId')
+        .setLock('pessimistic_write', undefined, ['e'])
         .where('e.id = :id', { id: slot.experienceId })
         .andWhere("e.status = 'active'")
         .andWhere(activeFarmSql('f', 'a'))
@@ -661,8 +706,14 @@ export class TourismService {
         exp.artisanId,
         'Bạn không thể đặt trải nghiệm của chính nhà vườn mình.',
       );
-      const now = this.clock.now();
       await assertTradingFarms(manager, [exp.artisanId]);
+      const now = this.clock.now();
+      if (!fitsVisit(slot, exp.durationMinutes)) {
+        throw conflict(
+          'Khung giờ không đủ thời lượng trải nghiệm. Vui lòng chọn khung khác.',
+          'SLOT_CLOSED',
+        );
+      }
       const visitDate = normalizeVisitDate(slot.visitDate);
       if (slot.status !== 'open' || vnSlotTimestamp(visitDate, slot.startTime) <= now) {
         throw conflict('Khung giờ tham quan đã đóng hoặc đã bắt đầu.', 'SLOT_CLOSED');
@@ -672,8 +723,6 @@ export class TourismService {
           spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
         });
       }
-      await this.shiftBooked(manager, slot, dto.guests);
-
       const unitPrice = BigInt(slot.priceOverrideVnd ?? exp.pricePerGuestVnd);
       const pricing = calculateTourPrice(
         unitPrice,
@@ -681,7 +730,22 @@ export class TourismService {
         exp.groupDiscountMinGuests,
         exp.groupDiscountBps,
       );
-      const paymentExpiresAt = new Date(now.getTime() + TOUR_HOLD_TTL_MS);
+      const totalVnd = pricing.totalVnd.toString();
+      if (dto.expectedTotalVnd != null && dto.expectedTotalVnd !== totalVnd) {
+        const money = (v: string) => BigInt(v).toLocaleString('vi-VN') + ' đ';
+        throw conflict(
+          `Tổng tiền vé đã đổi từ ${money(dto.expectedTotalVnd)} sang ${money(totalVnd)}. Vui lòng kiểm tra lại trước khi giữ chỗ.`,
+          'TOUR_PRICE_CHANGED',
+          { totalVnd },
+        );
+      }
+      await this.shiftBooked(manager, slot, dto.guests);
+      const paymentExpiresAt = new Date(
+        Math.min(
+          now.getTime() + TOUR_HOLD_TTL_MS,
+          vnSlotTimestamp(visitDate, slot.endTime).getTime(),
+        ),
+      );
 
       // Mã vé là ngẫu nhiên ngắn nên có thể trùng; `orIgnore` bỏ qua dòng trùng mã, `id` tự cấp cho biết có chèn được không.
       const bookings = manager.getRepository(TourBooking);
@@ -829,32 +893,29 @@ export class TourismService {
   }
 
   async listMineBookings(user: AuthUser) {
+    const now = this.clock.now();
     const rows = (
       await withExtras(
-        this.database
-          .getRepository(TourBooking)
-          .createQueryBuilder('b')
+        bookingWindow(this.database.manager, 'buyerId', user.id)
           .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
           .innerJoin(TourSlot, 's', 's.id = b.slotId')
           .innerJoin(ArtisanProfile, 'f', 'f.id = b.artisanId')
           .select('b')
           .addSelect('e.title', 'experienceTitle')
           .addSelect('e.type', 'experienceType')
+          .addSelect('e.durationMinutes', 'durationMinutes')
           .addSelect('f.name', 'farmName')
           .addSelect('f.slug', 'farmSlug')
           .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
           .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
-          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
-          .where('b.buyerId = :buyerId', { buyerId: user.id })
-          .orderBy('b.createdAt', 'DESC')
-          .addOrderBy('b.id')
-          .limit(100),
+          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1]),
         'b',
       )
     ).map(({ entity, raw }) => ({
       ...entity,
       experienceTitle: raw.experienceTitle as string,
       experienceType: raw.experienceType as string,
+      durationMinutes: Number(raw.durationMinutes),
       farmName: raw.farmName as string,
       farmSlug: raw.farmSlug as string,
       visitDate: normalizeVisitDate(raw.visitDate as string | Date),
@@ -874,6 +935,7 @@ export class TourismService {
     return {
       items: rows.map((row) => ({
         ...row,
+        ...ticketWindow(row, now),
         reportResolvedById: undefined,
         photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       })),
@@ -933,8 +995,11 @@ export class TourismService {
     const isFarm = user.role === 'member' && user.farm?.id === row.artisanId;
     if (!isBuyer && !isFarm) throw notFound('Không tìm thấy vé tham quan.');
 
+    const now = this.clock.now();
+    const window = ticketWindow(row, now);
+    const { visitEnded, holdExpired } = window;
     let payment = null;
-    if (isBuyer && row.status === 'pending_payment') {
+    if (isBuyer && row.status === 'pending_payment' && !holdExpired) {
       const intent = await manager
         .getRepository(PaymentTransaction)
         .createQueryBuilder('pt')
@@ -957,20 +1022,21 @@ export class TourismService {
         };
       }
     }
-    const [review, expPhotos, gardenPhotos] = await Promise.all([
-      manager
-        .getRepository(Review)
-        .findOne({ select: { id: true }, where: { tourBookingId: row.id } }),
-      this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [row.experienceId]),
-      this.media.forOwners('artisan-garden', [row.artisanId]),
-    ]);
+    const [review, expPhotos, gardenPhotos] = await readQueries(
+      manager,
+      () =>
+        manager
+          .getRepository(Review)
+          .findOne({ select: { id: true }, where: { tourBookingId: row.id } }),
+      () => this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [row.experienceId]),
+      () => this.media.forOwners('artisan-garden', [row.artisanId]),
+    );
     const gatePassUrl = `${this.config.publicBaseUrl}/ve-tham-quan/${row.code}`;
     const gateCode =
-      isBuyer && row.status === 'confirmed' && !row.reportedAt
+      isBuyer && row.status === 'confirmed' && !row.reportedAt && !visitEnded
         ? row.code + '.' + this.gateProof(row.id)
         : null;
     const qrImage = gateCode ? await QRCode.toDataURL(gateCode, { margin: 1, width: 220 }) : null;
-    const now = this.clock.now();
     const canReport =
       isBuyer &&
       row.status === 'confirmed' &&
@@ -979,12 +1045,13 @@ export class TourismService {
     const canCancel =
       isBuyer &&
       !row.reportedAt &&
-      (row.status === 'pending_payment' ||
+      ((row.status === 'pending_payment' && !holdExpired) ||
         (row.status === 'confirmed' &&
           canFreeCancel(visitDate, row.startTime, row.freeCancelHours, now)));
     return {
       ...row,
       visitDate,
+      ...window,
       gatePassUrl,
       gateCode,
       qrImage,
@@ -1159,7 +1226,7 @@ export class TourismService {
           type: 'tour.reported',
           title: `Khách báo vườn không đón, vé ${booking.code}`,
           body: `${dto.reason} Tiền vé tạm giữ chờ Ban quản lý xử lý.`,
-          link: '/quan-ly/tham-quan',
+          link: '/quan-ly/tham-quan?buoi=all&tim=' + encodeURIComponent(booking.code),
         },
       );
     });
@@ -1207,7 +1274,7 @@ export class TourismService {
       await this.notifications.notify(
         manager,
         await this.farmAccountId(manager, booking.artisanId),
-        { ...notice, link: '/quan-ly/tham-quan' },
+        { ...notice, link: '/quan-ly/tham-quan?buoi=all&tim=' + encodeURIComponent(booking.code) },
       );
       return { id, status: booking.status, reportResolution: dto.decision };
     });

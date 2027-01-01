@@ -263,44 +263,127 @@
   box-shadow: var(--focus-ring);
 }
 
+.seasonResult h3 {
+  margin: 0;
+  color: var(--night);
+  font-size: clamp(1.4rem, 2.15vw, 2rem);
+}
+.seasonResult ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  margin: 12px 0;
+  padding: 0;
+  gap: 0 16px;
+}
+.seasonResult li {
+  display: grid;
+  border-bottom: 1px solid var(--line);
+}
+.seasonResult li a {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 46px;
+  padding-block: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.seasonResult li a:hover {
+  color: var(--son);
+}
+.seasonResult li small {
+  color: var(--leaf);
+  font-size: 0.75rem;
+}
+.seasonResult p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.seasonLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.seasonLinks a {
+  min-height: 44px;
+}
 .galleryGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
-
 .galleryCard {
-  margin: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  color: var(--ink);
   border-radius: var(--radius-card);
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--paper);
+  background: var(--paper-warm);
 }
-
 .galleryThumb {
-  display: block;
   aspect-ratio: 4 / 3;
   background: var(--line);
+  overflow: hidden;
 }
-
 .galleryThumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-
-.galleryCard figcaption {
-  padding: 10px 12px;
-  display: grid;
-  gap: 3px;
+.galleryCaption {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   font-size: var(--text-sm);
 }
-
-.galleryCard small {
+.galleryCaption span {
+  margin-top: auto;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--son);
+  font-weight: 600;
+}
+.galleryCard:hover span {
+  color: var(--link-hover);
+}
+.galleryCaption time,
+.galleryCaption small {
   color: var(--muted);
 }
-
+.galleryCaption strong {
+  font-size: 1rem;
+}
+@media (min-width: 601px) {
+  .galleryGrid[data-count='1'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .galleryGrid[data-count='1'] .galleryCard {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+  }
+  .galleryGrid[data-count='1'] .galleryCaption {
+    padding: clamp(18px, 3vw, 48px);
+  }
+  .galleryGrid[data-count='1'] strong {
+    font-size: clamp(1.35rem, 2.25vw, 2rem);
+  }
+  .galleryGrid[data-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 901px) {
+  .galleryGrid[data-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .momentStrip {
   margin-top: var(--space-6);
 }

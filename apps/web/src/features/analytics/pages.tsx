@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { revenueChange } from './delta';
+import { PeriodInfo } from './period-info';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { Segmented } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { decimal, responseTime, unitName } from '../../lib/format';
-import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -36,11 +35,6 @@ const CHANNEL_ROWS = [
   ['total', 'Tổng cộng'],
 ] as const;
 
-interface MyProductUnit {
-  id: string;
-  unit: string;
-}
-
 export function FarmAnalyticsPage() {
   return (
     <Protected farm={{ owner: true }}>
@@ -62,36 +56,7 @@ function FarmStatistics() {
   const query = useQuery({
     queryKey: ['farm-analytics', period],
     queryFn: ({ signal }) => getFarmAnalytics(period, signal),
-    placeholderData: keepPreviousData,
   });
-
-  // Đọc danh sách sản phẩm của chính vườn để gắn đúng đơn vị tính thật (cành/bó/chậu...) vào cột Đã bán (FARM-13).
-  const productsQuery = useQuery({
-    queryKey: ['workspace', 'my-products-units'],
-    queryFn: async ({ signal }) => {
-      const first = await apiFetch<Page<MyProductUnit>>('/api/my/products?page=1', { signal });
-      const items = [...first.items];
-      const pages = Math.min(10, Math.ceil(first.total / Math.max(first.items.length, 20)));
-      if (pages > 1) {
-        const rest = await Promise.all(
-          Array.from({ length: pages - 1 }, (_, i) =>
-            apiFetch<Page<MyProductUnit>>(`/api/my/products?page=${i + 2}`, { signal }),
-          ),
-        );
-        for (const p of rest) items.push(...p.items);
-      }
-      return items;
-    },
-    staleTime: 5 * 60_000,
-  });
-
-  const unitByProductId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of productsQuery.data ?? []) {
-      map.set(p.id, unitName[p.unit] ?? p.unit);
-    }
-    return map;
-  }, [productsQuery.data]);
 
   return (
     <Workspace
@@ -110,21 +75,19 @@ function FarmStatistics() {
         </div>
       }
     >
-      <QueryContent query={query}>
-        {(data) => <Report data={data} unitByProductId={unitByProductId} />}
-      </QueryContent>
+      <QueryContent query={query}>{(data) => <Report data={data} />}</QueryContent>
     </Workspace>
   );
 }
 
-function Report({
-  data,
-  unitByProductId,
-}: {
-  data: FarmAnalyticsResponse;
-  unitByProductId: Map<string, string>;
-}) {
+function remainingLabel(batch: FarmAnalyticsResponse['lowStockBatches'][number]) {
+  if (batch.capacityQty === 0 && batch.actual) return 'Không có sản lượng';
+  return `${batch.availableQty.toLocaleString('vi-VN')}/${batch.capacityQty.toLocaleString('vi-VN')} ${unitName[batch.unit] ?? batch.unit}`;
+}
+
+function Report({ data }: { data: FarmAnalyticsResponse }) {
   const { operations, wallet, channels } = data;
+  const change = data.previous && revenueChange(channels.total.gmvVnd, data.previous.gmvVnd);
   const reconciled = channels.total.reconciled && wallet.walletMatchesLedger;
   const kpis: Kpi[] = [
     {
@@ -156,6 +119,7 @@ function Report({
 
   return (
     <div className={styles.page}>
+      <PeriodInfo data={data} />
       <section className={styles.card} aria-labelledby="farm-revenue">
         <div className={styles.revenue}>
           <div className={styles.revenueHead}>
@@ -166,6 +130,17 @@ function Report({
               <p className={styles.big}>
                 {BigInt(channels.total.gmvVnd).toLocaleString('vi-VN')}
                 <small>{'\u00A0'}đ</small>
+              </p>
+              {change && (
+                <p className={styles.label}>
+                  {change.text}
+                  {change.tone !== 'flat' &&
+                    data.previous &&
+                    ` so với kỳ trước (${nbVnd(data.previous.gmvVnd)})`}
+                </p>
+              )}
+              <p className={styles.label}>
+                Theo ngày ghi sổ, gồm phí giao nếu có, đã trừ tiền hoàn.
               </p>
               <p className={styles.label}>
                 Thực nhận{' '}
@@ -266,36 +241,37 @@ function Report({
       <div className={styles.halves}>
         <section className={styles.card} aria-labelledby="farm-top">
           <div className={styles.cardHead}>
-            <h2 id="farm-top">Sản phẩm bán chạy</h2>
+            <h2 id="farm-top">Giá trị hoa đã đặt</h2>
           </div>
+          <p className={styles.foot}>
+            Theo ngày tạo đơn lẻ từ khi được xác nhận, gồm cả đơn đang giao. Chưa tính phí giao và
+            chưa trừ hoàn một phần.
+          </p>
           {data.topProducts.length === 0 ? (
             <p className={`${styles.cardBody} ${styles.quiet}`}>
-              Chưa có đơn bán lẻ hoàn tất trong kỳ.
+              Chưa có đơn bán lẻ được xác nhận trong kỳ.
             </p>
           ) : (
             <>
               <div className={styles.desktopTable}>
-                <Scroll label="Sản phẩm bán chạy">
+                <Scroll label="Giá trị hoa đã đặt">
                   <table className={styles.table}>
                     <thead>
                       <tr>
                         <th scope="col">Sản phẩm</th>
                         <th scope="col" className={styles.num}>
-                          Đã bán
+                          Đã đặt
                         </th>
                         <th scope="col" className={styles.num}>
-                          Doanh thu bán lẻ
+                          Giá trị hoa
                         </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {data.topProducts.slice(0, 6).map((product) => {
-                        const unit = (product as { unit?: string | null }).unit
-                          ? (unitName[(product as { unit?: string }).unit!] ??
-                            (product as { unit?: string }).unit)
-                          : unitByProductId.get(product.productId);
+                      {data.topProducts.map((product) => {
+                        const unit = unitName[product.unit] ?? product.unit;
                         return (
-                          <tr key={product.productId}>
+                          <tr key={product.productId + product.unit}>
                             <th scope="row">{product.productName}</th>
                             <td className={styles.num}>
                               {product.unitsSold.toLocaleString('vi-VN')}
@@ -309,14 +285,11 @@ function Report({
                   </table>
                 </Scroll>
               </div>
-              <ul className={styles.mobileRows} aria-label="Sản phẩm bán chạy">
-                {data.topProducts.slice(0, 6).map((product) => {
-                  const unit = (product as { unit?: string | null }).unit
-                    ? (unitName[(product as { unit?: string }).unit!] ??
-                      (product as { unit?: string }).unit)
-                    : unitByProductId.get(product.productId);
+              <ul className={styles.mobileRows} aria-label="Giá trị hoa đã đặt">
+                {data.topProducts.map((product) => {
+                  const unit = unitName[product.unit] ?? product.unit;
                   return (
-                    <li key={product.productId}>
+                    <li key={product.productId + product.unit}>
                       <div className={styles.mobileRowTop}>
                         <strong>{product.productName}</strong>
                         <span className={styles.mobilePrimaryNum}>
@@ -324,7 +297,7 @@ function Report({
                         </span>
                       </div>
                       <p className={styles.mobileMeta}>
-                        Đã bán:{' '}
+                        Đã đặt:{' '}
                         <strong>
                           {product.unitsSold.toLocaleString('vi-VN')}
                           {unit ? ` ${unit}` : ''}
@@ -340,19 +313,20 @@ function Report({
 
         <section className={styles.card} aria-labelledby="farm-low">
           <div className={styles.cardHead}>
-            <h2 id="farm-low">Lô hoa sắp hết hàng</h2>
+            <h2 id="farm-low">Lô sắp hết hoặc đã hết</h2>
             <Link className={styles.action} to="/quan-ly/lo">
               Xem tất cả lô
             </Link>
           </div>
           {data.lowStockBatches.length === 0 ? (
             <p className={`${styles.cardBody} ${styles.quiet}`}>
-              Chưa có lô đang mở bán dưới ngưỡng tồn 20%.
+              Chưa có lô còn trong hạn nhận đơn với lượng còn lại từ 50 đơn vị trở xuống hoặc tối đa
+              20%.
             </p>
           ) : (
             <>
               <div className={styles.desktopTable}>
-                <Scroll label="Lô hoa sắp hết hàng">
+                <Scroll label="Lô sắp hết hoặc đã hết">
                   <table className={styles.table}>
                     <thead>
                       <tr>
@@ -372,8 +346,8 @@ function Report({
                             </small>
                           </th>
                           <td className={styles.num}>
-                            {batch.availableQty}/{batch.capacityQty}{' '}
-                            {unitName[batch.unit] ?? batch.unit}
+                            {remainingLabel(batch)}
+                            <small>{batch.actual ? 'Theo thực thu' : 'Theo dự kiến'}</small>
                           </td>
                         </tr>
                       ))}
@@ -381,7 +355,7 @@ function Report({
                   </table>
                 </Scroll>
               </div>
-              <ul className={styles.mobileRows} aria-label="Lô hoa sắp hết hàng">
+              <ul className={styles.mobileRows} aria-label="Lô sắp hết hoặc đã hết">
                 {data.lowStockBatches.map((batch) => (
                   <li key={batch.id}>
                     <div className={styles.mobileRowTop}>
@@ -389,14 +363,12 @@ function Report({
                         {batch.batchName}
                       </Link>
                       <span className={styles.mobilePrimaryNum}>
-                        <b>
-                          {batch.availableQty}/{batch.capacityQty}{' '}
-                          {unitName[batch.unit] ?? batch.unit}
-                        </b>
+                        <b>{remainingLabel(batch)}</b>
                       </span>
                     </div>
                     <p className={styles.mobileMeta}>
-                      {batch.productName} · {batch.code}
+                      {batch.productName} · {batch.code} ·{' '}
+                      {batch.actual ? 'Theo thực thu' : 'Theo dự kiến'}
                     </p>
                   </li>
                 ))}

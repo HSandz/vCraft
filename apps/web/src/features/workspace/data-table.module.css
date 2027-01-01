@@ -344,6 +344,14 @@
   min-block-size: 44px;
   grid-template-columns: minmax(0, 1fr);
 }
+/* Mã hoàn tiền và lô trong đơn có liên kết riêng, không bấm được cả hàng. */
+.wrapper[data-stacked] .table tr:not(.clickableRow) .titleCell > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
 .wrapper[data-stacked] .table tbody tr > td[data-label] {
   display: flex;
   justify-content: space-between;

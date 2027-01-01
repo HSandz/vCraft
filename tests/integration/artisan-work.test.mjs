@@ -80,6 +80,7 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
       'awaitingBid',
       'draftBatches',
       'farm',
+      'operations',
       // Nhóm thêm ở vòng 9 (QT-PB-18): đề nghị nhận thêm số lượng đang chờ nhà vườn xác nhận.
       'reallocations',
       'today',
@@ -234,6 +235,7 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
         description: 'Hoa cúc bó 20 cành, cành dài 60 cm, nụ vừa hé.',
         unit: 'bo',
         bundleSize: 20,
+        seasonMonths: [2, 7, 10],
         referencePrice: 80000,
       })
     ).body;
@@ -244,10 +246,12 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
       slug: product.slug,
       name: 'Cúc bó 20 cành',
       bundleSize: 20,
+      seasonMonths: [2, 7, 10],
     });
     const artisanView = (await B.client.get(`/api/my/invitations/${withReference.id}`)).body;
     expect(artisanView.referenceBundleSize).toBe(20);
     expect(artisanView).not.toHaveProperty('referenceProduct');
+    expect(artisanView).not.toHaveProperty('seasonMonths');
     expect(JSON.stringify(artisanView)).not.toContain('Cúc bó 20 cành');
 
     const plain = await openRequest({ title: 'Không có sản phẩm tham chiếu' });

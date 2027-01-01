@@ -1,4 +1,21 @@
 /* Thẻ chuyến giao trên trang chi tiết đơn và bảng chuyến của nhà vườn/BQL. */
+.planLines {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 0.6rem;
+}
+.planLines li {
+  display: grid;
+  gap: 0.15rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.card:target {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
 .groups {
   display: grid;
   gap: 1rem;
@@ -30,7 +47,13 @@
   min-width: 0;
 }
 .head a {
-  text-underline-offset: 0.25em;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--link);
+}
+.head a:hover {
+  color: var(--link-hover);
 }
 .expand {
   display: flex;

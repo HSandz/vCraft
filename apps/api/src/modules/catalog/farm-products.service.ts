@@ -17,7 +17,7 @@ import { MediaService } from '../media/media.service.js';
 import { Batch } from '../traceability/traceability.entities.js';
 
 import { FlowerCategory, Product, ProductVariant } from './catalog.entities.js';
-import type { ProductDto } from './catalog.dto.js';
+import type { MyProductQuery, ProductDto } from './catalog.dto.js';
 import { CatalogPublicService } from './catalog-public.service.js';
 import { normalizeWholesaleTiers } from './catalog-rules.js';
 import { PRODUCT_OWNER, PUBLIC_BATCH_STATUSES, variantView } from './catalog-queries.js';
@@ -47,8 +47,11 @@ export class FarmProductService {
         if (user.role !== 'member' || user.farm?.status !== 'active') throw forbidden();
         await this.ownProduct(user, ownerId);
       },
-      beforeRemove: async (ownerId, remaining) => {
-        const product = await this.products.findOneBy({ id: ownerId });
+      lock: async (manager, user, ownerId) => {
+        await this.ownProduct(user, ownerId, manager);
+      },
+      beforeRemove: async (ownerId, remaining, manager) => {
+        const product = await manager.findOneBy(Product, { id: ownerId });
         if (product?.status === 'visible' && remaining < 1) {
           throw invalid({ images: ['Sản phẩm đang hiển thị cần giữ ít nhất 1 ảnh.'] });
         }
@@ -62,9 +65,11 @@ export class FarmProductService {
   }
 
   /** Chủ sở hữu: kiểm tra trong service vì cần đọc dữ liệu (KT-04). */
-  async ownProduct(user: AuthUser, id: string): Promise<Product> {
-    const profile = await this.artisanProfile(user);
-    const product = await this.products.findOneBy({ id });
+  async ownProduct(user: AuthUser, id: string, tx?: EntityManager): Promise<Product> {
+    const { profile } = await resolveFarmProfile(tx ?? this.dataSource.manager, user);
+    const product = tx
+      ? await tx.findOne(Product, { where: { id }, lock: { mode: 'pessimistic_write' } })
+      : await this.products.findOneBy({ id });
     if (!product) throw notFound('Không tìm thấy sản phẩm.');
     if (product.artisanId !== profile.id) throw forbidden();
     return product;
@@ -79,8 +84,9 @@ export class FarmProductService {
     return `${base}-${Date.now().toString(36)}`;
   }
 
-  private async validate(dto: ProductDto) {
-    if (!(await this.categories.existsBy({ id: dto.categoryId }))) {
+  private async validate(dto: ProductDto, tx?: EntityManager) {
+    const categories = tx ? tx.getRepository(FlowerCategory) : this.categories;
+    if (!(await categories.existsBy({ id: dto.categoryId }))) {
       throw invalid({ categoryId: ['Phân loại hoa không tồn tại.'] });
     }
     if (dto.unit === 'bo' && !dto.bundleSize) {
@@ -96,7 +102,7 @@ export class FarmProductService {
     }
   }
 
-  async listMine(user: AuthUser, query: { status?: string; q?: string; page: number }) {
+  async listMine(user: AuthUser, query: MyProductQuery & { page: number }) {
     const profile = await this.artisanProfile(user);
     const qb = this.products.createQueryBuilder('p').where('p.artisanId = :id', { id: profile.id });
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
@@ -105,9 +111,41 @@ export class FarmProductService {
         q: `%${escapeLike(query.q)}%`,
       });
     }
+    const sort = query.sort ?? 'updated';
+    const direction =
+      (query.dir ?? (sort === 'updated' ? 'desc' : 'asc')) === 'asc' ? 'ASC' : 'DESC';
+    const variants = (select: string) =>
+      qb
+        .subQuery()
+        .select(select)
+        .from(ProductVariant, 'v')
+        .where('v.productId = p.id AND v.isActive = true')
+        .getQuery();
+    // Cùng thứ tự giá và tình trạng với thẻ sản phẩm, áp dụng trên cả vườn trước khi lấy trang.
+    switch (sort) {
+      case 'name':
+        qb.orderBy('LOWER(p.name)', direction);
+        break;
+      case 'price':
+        qb.orderBy(
+          'CASE WHEN p.wholesaleEnabled = true AND p.referencePrice > 0 THEN p.referencePrice WHEN p.retailEnabled = true THEN COALESCE(p.retailPrice, p.referencePrice) ELSE p.referencePrice END',
+          direction,
+        );
+        break;
+      case 'stock':
+        qb.orderBy(variants('COALESCE(SUM(v.stockQty), 0)'), direction);
+        break;
+      case 'status':
+        qb.orderBy(
+          `CASE WHEN p.status = 'visible' AND NOT EXISTS ${variants('1')} THEN 0 WHEN p.status = 'visible' THEN 1 WHEN p.status = 'draft' THEN 2 ELSE 3 END`,
+          direction,
+        ).addOrderBy('LOWER(p.name)', direction);
+        break;
+      default:
+        qb.orderBy('p.updatedAt', direction);
+    }
     const [rows, total] = await qb
-      .orderBy('p.updatedAt', 'DESC')
-      .addOrderBy('p.id', 'DESC')
+      .addOrderBy('p.id', direction)
       .skip((query.page - 1) * 20)
       .take(20)
       .getManyAndCount();
@@ -217,29 +255,45 @@ export class FarmProductService {
   }
 
   async update(user: AuthUser, id: string, dto: ProductDto) {
-    const product = await this.ownProduct(user, id);
-    const wholesaleTiers = await this.validate(dto);
-    const priceChanged = product.referencePrice !== dto.referencePrice;
-    Object.assign(product, {
-      name: dto.name,
-      categoryId: dto.categoryId,
-      form: dto.form,
-      description: dto.description,
-      unit: dto.unit,
-      bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
-      specNote: dto.specNote ?? null,
-      referencePrice: dto.referencePrice,
-      minWholesaleQty: dto.minWholesaleQty ?? null,
-      wholesaleEnabled: dto.wholesaleEnabled ?? product.wholesaleEnabled,
-      retailEnabled: dto.retailEnabled ?? product.retailEnabled,
-      retailPrice: dto.retailPrice === undefined ? product.retailPrice : dto.retailPrice,
-      isSampleBox: dto.isSampleBox ?? product.isSampleBox,
-      wholesaleTiers: dto.wholesaleTiers === undefined ? product.wholesaleTiers : wholesaleTiers,
-      seasonMonths: dto.seasonMonths ?? null,
-      featured: dto.featured ?? product.featured,
-      ...(priceChanged ? { priceUpdatedAt: this.clock.now() } : {}),
+    await this.dataSource.transaction(async (manager) => {
+      const product = await this.ownProduct(user, id, manager);
+      const wholesaleTiers = await this.validate(dto, manager);
+      const priceChanged = product.referencePrice !== dto.referencePrice;
+      if (product.categoryId !== dto.categoryId || product.unit !== dto.unit) {
+        // Giữ lô và thanh toán đều khóa sản phẩm sau lô. Ở đây chỉ đọc lô
+        // để không đảo thứ tự khóa và vẫn thấy lần giữ vừa chốt.
+        const held = manager
+          .createQueryBuilder(Batch, 'b')
+          .where('b.productId = :id', { id })
+          .andWhere('b.reservedQty > b.deliveredQty');
+        if (product.categoryId === dto.categoryId) held.andWhere('b.expectedUnit IS NULL');
+        if (await held.getExists())
+          throw conflict(
+            'Có đơn đang giữ hàng từ lô của sản phẩm. Hãy giữ nguyên loại hoa và đơn vị của lô đến khi giao hoặc trả chỗ.',
+            'PRODUCT_BATCH_RESERVED',
+          );
+      }
+      Object.assign(product, {
+        name: dto.name,
+        categoryId: dto.categoryId,
+        form: dto.form,
+        description: dto.description,
+        unit: dto.unit,
+        bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
+        specNote: dto.specNote ?? null,
+        referencePrice: dto.referencePrice,
+        minWholesaleQty: dto.minWholesaleQty ?? null,
+        wholesaleEnabled: dto.wholesaleEnabled ?? product.wholesaleEnabled,
+        retailEnabled: dto.retailEnabled ?? product.retailEnabled,
+        retailPrice: dto.retailPrice === undefined ? product.retailPrice : dto.retailPrice,
+        isSampleBox: dto.isSampleBox ?? product.isSampleBox,
+        wholesaleTiers: dto.wholesaleTiers === undefined ? product.wholesaleTiers : wholesaleTiers,
+        seasonMonths: dto.seasonMonths ?? null,
+        featured: dto.featured ?? product.featured,
+        ...(priceChanged ? { priceUpdatedAt: this.clock.now() } : {}),
+      });
+      await manager.save(Product, product);
     });
-    await this.products.save(product);
     return this.getMine(user, id);
   }
 
@@ -248,53 +302,56 @@ export class FarmProductService {
    * Đây là cách bảo đảm sản phẩm không chỉ có giá mà phải có nhật ký sản xuất (Đề §3).
    */
   async show(user: AuthUser, id: string) {
-    const product = await this.ownProduct(user, id);
-    if (product.status === 'visible') return this.getMine(user, id);
-    const [imageCount, publicBatches] = await Promise.all([
-      this.media.countFor(PRODUCT_OWNER, id),
-      this.batches.countBy({ productId: id, status: In(PUBLIC_BATCH_STATUSES) }),
-    ]);
-    const missing: string[] = [];
-    if (imageCount < 1) missing.push('Tải lên ít nhất 1 ảnh sản phẩm.');
-    if (publicBatches < 1) {
-      missing.push(
-        'Tạo một lô hoa cho sản phẩm này, ghi nhật ký rồi công bố lô trước khi hiển thị.',
-      );
-    }
-    if (missing.length > 0) {
-      throw conflict(`Chưa thể hiển thị sản phẩm. ${missing.join(' ')}`, 'PRODUCT_NOT_READY', {
-        missing,
+    await this.dataSource.transaction(async (manager) => {
+      const product = await this.ownProduct(user, id, manager);
+      if (product.status === 'visible') return;
+      const imageCount = await this.media.countFor(PRODUCT_OWNER, id, manager);
+      const publicBatches = await manager.countBy(Batch, {
+        productId: id,
+        status: In(PUBLIC_BATCH_STATUSES),
       });
-    }
-    product.status = 'visible';
-    await this.products.save(product);
+      const missing: string[] = [];
+      if (imageCount < 1) missing.push('Tải lên ít nhất 1 ảnh sản phẩm.');
+      if (publicBatches < 1) {
+        missing.push(
+          'Tạo một lô hoa cho sản phẩm này, ghi nhật ký rồi công bố lô trước khi hiển thị.',
+        );
+      }
+      if (missing.length > 0) {
+        throw conflict(`Chưa thể hiển thị sản phẩm. ${missing.join(' ')}`, 'PRODUCT_NOT_READY', {
+          missing,
+        });
+      }
+      await manager.update(Product, id, { status: 'visible' });
+    });
     return this.getMine(user, id);
   }
 
   async hide(user: AuthUser, id: string) {
-    const product = await this.ownProduct(user, id);
-    if (product.status !== 'visible') {
-      throw conflict('Chỉ ẩn được sản phẩm đang hiển thị.', 'CONFLICT', this.mineView(product));
-    }
-    product.status = 'hidden';
-    await this.products.save(product);
+    await this.dataSource.transaction(async (manager) => {
+      const product = await this.ownProduct(user, id, manager);
+      if (product.status !== 'visible') {
+        throw conflict('Chỉ ẩn được sản phẩm đang hiển thị.', 'CONFLICT', this.mineView(product));
+      }
+      await manager.update(Product, id, { status: 'hidden' });
+    });
     return this.getMine(user, id);
   }
 
   /** QT-SP-09: sản phẩm đã có lô công bố không xóa được, chỉ Tạm ẩn. */
   async remove(user: AuthUser, id: string): Promise<void> {
-    const product = await this.ownProduct(user, id);
-    if (product.status === 'visible') {
-      throw conflict('Hãy ẩn sản phẩm trước khi xóa.', 'CONFLICT');
-    }
-    const batches = await this.batches.countBy({ productId: id });
-    if (batches > 0) {
-      throw conflict(
-        'Sản phẩm đã có lô hoa nên không xóa được, để liên kết từ trang truy xuất không bị gãy. Hãy chọn Tạm ẩn.',
-        'PRODUCT_HAS_BATCHES',
-      );
-    }
     const removedIds = await this.dataSource.transaction(async (manager) => {
+      const product = await this.ownProduct(user, id, manager);
+      if (product.status === 'visible') {
+        throw conflict('Hãy ẩn sản phẩm trước khi xóa.', 'CONFLICT');
+      }
+      const batches = await manager.countBy(Batch, { productId: id });
+      if (batches > 0) {
+        throw conflict(
+          'Sản phẩm đã có lô hoa nên không xóa được, để liên kết từ trang truy xuất không bị gãy. Hãy chọn Tạm ẩn.',
+          'PRODUCT_HAS_BATCHES',
+        );
+      }
       const ids = await this.media.removeAll(manager, PRODUCT_OWNER, id);
       await manager.getRepository(Product).delete({ id });
       return ids;
@@ -304,7 +361,10 @@ export class FarmProductService {
 
   /** Khi lô công khai cuối cùng của sản phẩm bị thu hồi, sản phẩm tự Tạm ẩn (SRS 7.3, Ngoại lệ). */
   async hideIfNoPublicBatch(manager: EntityManager, productId: string): Promise<Product | null> {
-    const product = await manager.getRepository(Product).findOneBy({ id: productId });
+    const product = await manager.findOne(Product, {
+      where: { id: productId },
+      lock: { mode: 'pessimistic_write' },
+    });
     if (!product || product.status !== 'visible') return null;
     const remaining = await manager
       .getRepository(Batch)

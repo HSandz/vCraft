@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 import { e2eDatabaseUrl } from '../../scripts/e2e-database.mjs';
+import { registerMember } from './accounts';
 import { test } from './fixtures';
+import { verifyBuyer } from './verification';
 import { totpCode } from './totp';
 
 const demo = 'Demo12345';
@@ -78,7 +80,7 @@ async function selectShipperStop(
 
   if (!(await isTargetActive())) {
     const groupChip = page
-      .getByRole('group', { name: 'Nhóm điểm hôm nay' })
+      .getByRole('group', { name: 'Nhóm điểm giao' })
       .getByRole('button', { name: groupName });
     if ((await groupChip.count()) > 0) {
       await groupChip.click();
@@ -86,7 +88,7 @@ async function selectShipperStop(
   }
 
   if (!(await isTargetActive())) {
-    const others = page.getByRole('region', { name: /Các điểm khác|Cả tuyến hôm nay/ });
+    const others = page.getByRole('region', { name: /Các điểm khác|Cả tuyến giao hàng/ });
     const tried = new Set<string>();
     for (let step = 0; step < 20; step += 1) {
       if (await isTargetActive()) break;
@@ -117,6 +119,96 @@ async function selectShipperStop(
   await expect(active.getByText(target.orderCode)).toBeVisible();
   return active;
 }
+
+async function orderForDeposit(buyer: Page, seller: Page, width: number, farmSlug: string) {
+  const session = await call<{ user: { fullName: string; phone: string; email: string } }>(
+    buyer.request,
+    '/api/auth/me',
+  );
+  const profile = await call<{ mainCategoryId: string }>(seller.request, '/api/artisans/me');
+  const categories = await call<{ id: string; slug: string }[]>(buyer.request, '/api/categories');
+  const cat =
+    profile.mainCategoryId ??
+    categories.find((c) => c.slug === (width === 360 ? 'hoa-hong' : 'hoa-ly'))!.id;
+  const plusDays = (days: number) =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+      new Date(Date.now() + days * 86_400_000),
+    );
+  const quote = await call<{ id: string }>(buyer.request, '/api/quotation-requests', {
+    title: `Hoa kiểm thử thương mại ${width} ${randomUUID().slice(0, 6)}`,
+    categoryId: cat,
+    specification: 'Đóng gói từng bó 20 cành, giao sáng tại Tây Tựu.',
+    quantity: 100,
+    unit: 'canh',
+    neededOn: plusDays(10),
+    receiveMethod: 'pickup',
+    scope: 'targeted',
+    targetArtisanSlug: farmSlug,
+    contactName: session.user.fullName,
+    contactPhone: session.user.phone,
+    contactEmail: session.user.email,
+  });
+  await call(buyer.request, `/api/quotation-requests/${quote.id}/send`, {});
+  const bid = await call<{ myBid: { id: string; version: number } }>(
+    seller.request,
+    `/api/my/invitations/${quote.id}/bid`,
+    { quantity: 100, unitPrice: 10000, deliverableOn: plusDays(8), validUntil: plusDays(5) },
+    'PUT',
+  );
+  return call<Order>(buyer.request, `/api/quotation-requests/${quote.id}/accept-bid`, {
+    bidId: bid.myBid.id,
+    bidVersion: bid.myBid.version,
+  });
+}
+
+test('Đặt cọc trên hai tab: gửi biên lai thì mã chuyển tiền đang mở dừng nhận thanh toán', async ({
+  browser,
+  page,
+}, info) => {
+  test.slow();
+  const width = info.project.use.viewport?.width ?? 1280;
+  const seller = await browser.newPage();
+  const email = `proof-${randomUUID().slice(0, 8)}@test.example`;
+  try {
+    await registerMember(page.request, { email, password: demo, phone: '0988888888' });
+    await verifyBuyer(page.request, email);
+    await login(seller, width === 360 ? 'hongbahanh' : 'vuonlycothu');
+    const farmSlug = width === 360 ? 'hong-tay-tuu-ba-hanh' : 'vuon-ly-co-thu';
+    const order = await orderForDeposit(page, seller, width, farmSlug);
+    const path = '/don-hang/' + order.id;
+    const create = (tab: Page) => tab.getByRole('button', { name: 'Tạo yêu cầu thanh toán' });
+    await page.goto(path);
+    await page.getByLabel('Phương thức thanh toán').selectOption('vietqr');
+    await create(page).click();
+    const qr = page.getByRole('img', { name: 'Mã VietQR thanh toán đơn hàng' });
+    await expect(qr).toBeVisible();
+
+    const second = await page.context().newPage();
+    await second.goto(path);
+    await second.getByLabel('Phương thức thanh toán').selectOption('manual_bank');
+    await create(second).click();
+    await second.getByLabel('Ảnh biên lai chuyển khoản', { exact: true }).setInputFiles(image);
+    await second.getByRole('button', { name: 'Gửi biên lai riêng tư' }).click();
+    await expect(second.getByText('Đang đối soát biên lai của bạn')).toBeVisible();
+    await expect(create(second)).toHaveCount(0);
+    await page.bringToFront();
+    await expect(page.getByRole('dialog').getByText('Đang đối soát biên lai của bạn')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(qr).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).click();
+    await expect(create(page)).toHaveCount(0);
+    await noOverflow(page);
+    await page.goto('/khach-hang');
+    await expect(
+      page.getByRole('link').and(page.locator(`a[href="${path}#thanh-toan"]`)),
+    ).toBeVisible();
+    await expect(page.getByText('Đang đối soát biên lai', { exact: true })).toBeVisible();
+    await noOverflow(page);
+  } finally {
+    await seller.close();
+  }
+});
 
 test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền và hòa giải', async ({
   browser,
@@ -151,45 +243,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       login(finance, financeName),
     ]);
 
-    const session = await call<{ user: { fullName: string; phone: string; email: string } }>(
-      buyer.request,
-      '/api/auth/me',
-    );
-    const profile = await call<{ mainCategoryId: string }>(seller.request, '/api/artisans/me');
-    const categories = await call<{ id: string; slug: string }[]>(buyer.request, '/api/categories');
-    const cat =
-      profile.mainCategoryId ??
-      categories.find((c) => c.slug === (width === 360 ? 'hoa-hong' : 'hoa-ly'))!.id;
-    const plusDays = (days: number) =>
-      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-        new Date(Date.now() + days * 86_400_000),
-      );
-    const quote = await call<{ id: string }>(buyer.request, '/api/quotation-requests', {
-      title: `Hoa kiểm thử thương mại ${width} ${randomUUID().slice(0, 6)}`,
-      categoryId: cat,
-      specification: 'Đóng gói từng bó 20 cành, giao sáng tại Tây Tựu.',
-      quantity: 100,
-      unit: 'canh',
-      neededOn: plusDays(10),
-      receiveMethod: 'pickup',
-      scope: 'targeted',
-      targetArtisanSlug: farmSlug,
-      contactName: session.user.fullName,
-      contactPhone: session.user.phone,
-      contactEmail: session.user.email,
-    });
-    await call(buyer.request, `/api/quotation-requests/${quote.id}/send`, {});
-    const bid = await call<{ myBid: { id: string; version: number } }>(
-      seller.request,
-      `/api/my/invitations/${quote.id}/bid`,
-      { quantity: 100, unitPrice: 10000, deliverableOn: plusDays(8), validUntil: plusDays(5) },
-      'PUT',
-    );
-    const order = await call<Order>(
-      buyer.request,
-      `/api/quotation-requests/${quote.id}/accept-bid`,
-      { bidId: bid.myBid.id, bidVersion: bid.myBid.version },
-    );
+    const order = await orderForDeposit(buyer, seller, width, farmSlug);
     await buyer.goto(`/don-hang/${order.id}`);
     // SePay là mặc định khi đã cấu hình; ca này kiểm đường VietQR có mô phỏng của sandbox nên chọn rõ.
     const method = buyer.getByLabel('Phương thức thanh toán');
@@ -258,6 +312,10 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await card.getByLabel('Ảnh bàn giao', { exact: true }).setInputFiles(image);
     await card.getByLabel('Mã nhận hàng (4 số)', { exact: true }).fill(pin);
     await card.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
+    await courier
+      .getByRole('dialog', { name: 'Xác nhận bàn giao' })
+      .getByRole('button', { name: 'Ghi nhận đã giao' })
+      .click();
     await expect(courier.getByRole('button', { name: 'Xác nhận bàn giao' })).toBeHidden();
     const deliveredCard = await selectShipperStop(courier, /^Đã bàn giao/, drop);
     await expect(deliveredCard.getByText('Đã bàn giao', { exact: true })).toBeVisible();
@@ -271,7 +329,11 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await expect(
       buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }),
     ).toBeVisible();
-    const confirmLabel = 'Xác nhận đã nhận đủ & đạt chất lượng';
+    const confirmLabel = new RegExp(
+      '^Xác nhận đã nhận .+ từ ' +
+        assigned.artisan.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+        '$',
+    );
     const summary = buyer
       .getByRole('region', { name: 'Trạng thái và bước tiếp theo' })
       .getByRole('button', { name: confirmLabel, exact: true });
@@ -280,6 +342,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       .filter({ has: buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }) })
       .getByRole('button', { name: confirmLabel, exact: true });
     await summary.or(ownPart).first().click();
+    await expect(buyer.getByRole('dialog')).toContainText('sau phí sàn');
     await buyer
       .getByRole('dialog')
       .getByRole('button', { name: confirmLabel, exact: true })
@@ -329,11 +392,23 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await call(buyer.request, `/api/payments/${balance.id}/simulate`, {});
     const part = order.allocations[0]!;
     await call(seller.request, `/api/allocations/${part.id}/start`, {});
-    await call(seller.request, `/api/allocations/${part.id}/pack`, {});
-    const delivery = await call<{ id: string }>(
-      seller.request,
-      `/api/allocations/${part.id}/shipments`,
-      { mode: 'pickup', timeSlot: '04:00-07:00', plannedQty: 100 },
+    await seller.goto('/quan-ly/phan-viec/' + order.id);
+    await seller.getByText('Chuẩn bị cho khách nhận một lần', { exact: true }).click();
+    await expect(seller.getByLabel('Hình thức giao', { exact: true })).toHaveValue('pickup');
+    await seller.getByLabel('Khung giờ giao', { exact: true }).selectOption('04:00-07:00');
+    await expect(seller.getByText('100 cành', { exact: true }).last()).toBeVisible();
+    const planned = seller.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/allocations/' + part.id + '/shipments') &&
+        response.request().method() === 'POST',
+    );
+    await seller.getByRole('button', { name: 'Đóng gói và lập chuyến' }).click();
+    const response = await planned;
+    expect(response.status()).toBe(201);
+    const delivery = (await response.json()) as { id: string };
+    await expect(seller.getByRole('link', { name: /Mở chuyến giao/ })).toHaveAttribute(
+      'href',
+      '/giao-hang?chuyen=' + delivery.id,
     );
     await call(seller.request, `/api/shipments/${delivery.id}/dispatch`, {});
     const ownDelivery = (
@@ -350,6 +425,10 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await newDrop.getByLabel('Tên người nhận').fill('Khách nhận tại vườn');
     await newDrop.getByLabel('Mã nhận hàng (4 số)').fill(code);
     await newDrop.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
+    await seller
+      .getByRole('dialog', { name: 'Xác nhận bàn giao' })
+      .getByRole('button', { name: 'Ghi nhận đã giao' })
+      .click();
     await expect(seller.getByText('Khách nhận tại vườn', { exact: true })).toBeVisible();
     // Sau khi bàn giao, ô nhập tên người nhận biến mất nên tìm lại thẻ theo mã đơn và tên người nhận vừa ghi.
     await expect(
@@ -388,7 +467,17 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       (row) => row.orderId === order.id,
     )!;
     expect(claim.status).toBe('awaiting_vendor_response');
-    await seller.goto(`/quan-ly/khieu-nai/${claim.id}`);
+    await seller.goto(`/quan-ly/phan-viec/${order.id}`);
+    const affected = seller.locator('#phan-' + part.id);
+    await expect(affected.getByText('Chờ nhà vườn phản hồi', { exact: true })).toBeVisible();
+    await expect(affected.getByText(/Hạn phản hồi/)).toBeVisible();
+    const link = affected.getByRole('link', { name: 'Xem yêu cầu khiếu nại' });
+    await expect(link).toHaveAttribute('href', `/quan-ly/khieu-nai/${claim.id}`);
+    await link.click();
+    await expect(seller.getByRole('link', { name: 'Xem đơn hàng', exact: true })).toHaveAttribute(
+      'href',
+      `/quan-ly/phan-viec/${order.id}#phan-${part.id}`,
+    );
     const sellerStatus = seller.getByRole('region', { name: 'Trạng thái và bước tiếp theo' });
     await expect(sellerStatus.getByText('Hạn phản hồi', { exact: false })).toBeVisible();
     await sellerStatus.getByRole('link', { name: 'Phản hồi khiếu nại' }).click();
@@ -399,7 +488,12 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await seller.getByLabel('Ảnh đối chứng', { exact: true }).setInputFiles(image);
     await seller.getByRole('button', { name: 'Gửi phản hồi' }).click();
     await expect(seller.getByText(/Đang hòa giải/).first()).toBeVisible();
-    await coordinator.goto(`/quan-tri/phan-anh/${claim.id}`);
+    await coordinator.goto(`/quan-tri/don-hang/${order.id}`);
+    const adminPart = coordinator.locator('#phan-' + part.id);
+    await expect(adminPart.getByText('Chờ điều phối hòa giải')).toBeVisible();
+    await expect(adminPart.getByText(/Hạn phản hồi/)).toHaveCount(0);
+    await adminPart.getByRole('link', { name: 'Mở khiếu nại' }).click();
+    await expect(coordinator).toHaveURL(new RegExp('/quan-tri/phan-anh/' + claim.id + '$'));
     await coordinator.getByRole('link', { name: 'Đến phần quyết định' }).click();
     await expect(coordinator).toHaveURL(/#quyet-dinh$/);
     await expect(coordinator).toHaveURL(/#quyet-dinh$/);

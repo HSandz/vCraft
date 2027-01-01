@@ -397,7 +397,7 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
   it('giữ lô khi đăng nhập, kiểm giá, địa chỉ, ngân hàng và tồn gộp trước khi tạo đơn', async () => {
     const actor = await makeBuyer(ctx, 'merge-lot');
     const [initial] = await ctx.database.query(
-      'WITH changed AS (UPDATE batches SET "expectedQty"=3000,"expectedUnit"=$2 WHERE id=$1 RETURNING "reservedQty") SELECT * FROM changed',
+      'WITH changed AS (UPDATE batches SET "expectedQty"=3000,"harvestedQty"=3000,"expectedUnit"=$2 WHERE id=$1 RETURNING "reservedQty") SELECT * FROM changed',
       [farm.batch.id, 'canh'],
     );
     const v = await variant(farm, false, 2);
@@ -425,8 +425,15 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       farm.profileId,
       'ACB',
     ]);
-    await guest.put('/api/cart/items', { ...item, quantity: 2 });
+    const oversized = await guest.put('/api/cart/items', { ...item, quantity: 2 });
+    expect(oversized.body).toMatchObject({
+      code: 'INSUFFICIENT_STOCK',
+      current: { availableQty: 1 },
+    });
+    // Cả hai dòng hợp lệ lúc thêm. Một người khác mua mất tồn trước khi đặt.
+    await ctx.database.query('UPDATE product_variants SET "stockQty"=1 WHERE id=$1', [v]);
     expect((await write(guest, path, args)).body.code).toBe('INSUFFICIENT_STOCK');
+    await ctx.database.query('UPDATE product_variants SET "stockQty"=2 WHERE id=$1', [v]);
     expect(
       (await ctx.database.query('SELECT "stockQty" FROM product_variants WHERE id=$1', [v]))[0]
         .stockQty,
@@ -480,10 +487,23 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     expect(order.body.payment.amountVnd).toBe('260000');
     expect(order.body.orders).toHaveLength(2);
     expect((await guest.get('/api/cart')).body.count).toBe(0);
+    const groupPayments = async () =>
+      (await guest.get('/api/my/buyer-dashboard')).body.payments.filter((p) =>
+        order.body.orders.some((o) => o.id === p.id),
+      );
+    expect(await groupPayments()).toMatchObject([
+      { kind: 'retail', count: 2, amountVnd: '260000' },
+    ]);
     const paymentPath = '/api/payments/' + order.body.payment.id + '/simulate';
     expect((await guest.post(paymentPath)).status).toBe(200);
     expect((await guest.post(paymentPath)).body.duplicate).toBe(true);
+    expect(await groupPayments()).toEqual([]);
     for (const row of order.body.orders) {
+      const notices = await ctx.database.query(
+        `SELECT id FROM notifications WHERE type='retail_order.confirmed' AND link=$1`,
+        ['/quan-ly/don-ban-le/' + row.id],
+      );
+      expect(notices).toHaveLength(1);
       const seller = row.artisanId === farm.profileId ? farm : other;
       const path = '/api/retail-orders/' + row.id;
       const paid = await guest.get(path);

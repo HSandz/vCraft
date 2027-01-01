@@ -3,7 +3,7 @@ import type { Media } from '../../lib/types';
 import type { BatchBoardResponse } from '../traceability/manage-api';
 import { ALL_STAGE_COLUMNS, type BatchStageKey } from '../traceability/stage-board';
 import { formatOverdue } from './wait-time';
-import type { ArtisanWork } from './work-items';
+import type { ArtisanWork, FarmOperation } from './work-items';
 
 export interface TodayPriority {
   eyebrow: string;
@@ -54,6 +54,64 @@ function qtyText(quantity: number | null, unit: string | null): string {
   return `${quantity.toLocaleString('vi-VN')}${u ? ` ${u}` : ''}`;
 }
 
+export const jobLabels: Record<FarmOperation['action'], string> = {
+  deposit: 'Chờ khách đặt cọc',
+  balance: 'Chờ khách trả đủ',
+  external: 'Chờ người giao',
+  revoked: 'Lô bị thu hồi',
+  missing: 'Khách báo chưa nhận',
+  ready: 'Chuẩn bị bàn giao tại vườn',
+  dispatch: 'Bắt đầu giao',
+  handoff: 'Ghi nhận bàn giao',
+  prepare: 'Chuẩn bị đơn lẻ',
+  check_in: 'Đón khách tham quan',
+  harvest: 'Chờ thu hoạch',
+  scheduled: 'Chờ đến ngày giao',
+  replacement_expired: 'Đã hết hạn giao bù',
+  coordinate: 'Chờ điều phối chuyến giao',
+};
+export const jobKinds: Record<FarmOperation['kind'], string> = {
+  retail: 'Đơn lẻ',
+  wholesale: 'Đơn sỉ',
+  shipment: 'Giao hàng',
+  tour: 'Tham quan',
+};
+
+export function jobDeadline(job: FarmOperation) {
+  if (job.kind === 'tour') return 'Đón ' + dateTime(job.dueAt);
+  if (job.dueKind === 'replacement') return 'Hạn giao bù ' + dateTime(job.dueAt);
+  if (job.kind === 'wholesale' || job.dueKind === 'commitment')
+    return 'Ngày cam kết ' + date(job.dueAt);
+  return 'Hẹn giao ' + dateTime(job.dueAt);
+}
+export function operationLink(job: FarmOperation) {
+  switch (job.kind) {
+    case 'tour':
+      return '/quan-ly/tham-quan?muc=soat-ve&buoi=all&tim=' + encodeURIComponent(job.code);
+    case 'retail':
+      return '/quan-ly/don-ban-le/' + job.id;
+    case 'shipment':
+      return '/giao-hang?chuyen=' + job.id + '#chuyen-' + job.id;
+    case 'wholesale':
+      return `/quan-ly/phan-viec/${job.orderId}#phan-${job.id}`;
+  }
+}
+export function partAmount(row: ArtisanWork['allocations']['items'][number]) {
+  return (
+    row.unitTotals?.map((i) => qtyText(i.quantity, i.unit)).join(' · ') ||
+    qtyText(row.quantity, row.unit)
+  );
+}
+export function partTask(row: ArtisanWork['allocations']['items'][number]) {
+  return row.status === 'pending'
+    ? 'Cần bắt đầu'
+    : row.status === 'in_production'
+      ? 'Đang làm, cần giao'
+      : row.status === 'packed'
+        ? 'Cần lập chuyến'
+        : 'Xếp chuyến tiếp theo';
+}
+
 /**
  * Chọn đúng một việc ưu tiên nhất trong ngày cho khối "Ưu tiên hôm nay" của Sổ vườn (#mau-5).
  * Không tạo dữ liệu giả: chỉ chọn từ dữ liệu thật của `/api/my/work`.
@@ -74,13 +132,37 @@ export function pickTodayPriority(work: ArtisanWork | undefined): TodayPriority 
     .slice()
     .sort((a, b) => Number(b.late) - Number(a.late) || a.committedOn.localeCompare(b.committedOn));
   const topAlloc = sortedAllocations[0];
-  if (topAlloc) {
+  const topJob = work.operations?.find((job) => job.state !== 'waiting');
+  const topRealloc = work.reallocations.items[0];
+  const topBid = work.awaitingBid.items[0];
+  const dayEnd = (day?: string) => (day ? Date.parse(day + 'T23:59:59.999+07:00') : Infinity);
+  const allocationAt = dayEnd(topAlloc?.committedOn);
+  const proposalAt = dayEnd(topRealloc?.committedOn);
+  const bidAt = topBid?.bidDeadline ? Date.parse(topBid.bidDeadline) : Infinity;
+  const jobAt = topJob ? Date.parse(topJob.dueAt) : Infinity;
+  const earliest = Math.min(jobAt, bidAt, allocationAt, proposalAt);
+  if (topJob && (topJob.state === 'issue' || earliest === jobAt))
+    return {
+      eyebrow: topJob.state === 'issue' ? 'Cần xác minh' : jobKinds[topJob.kind],
+      urgent: topJob.state === 'issue' || topJob.late,
+      title: jobLabels[topJob.action],
+      subject: topJob.title,
+      meta: `${topJob.code} · ${jobDeadline(topJob)}`,
+      ctaLabel:
+        topJob.kind === 'tour'
+          ? 'Soát vé tại vườn'
+          : topJob.kind === 'shipment'
+            ? 'Mở chuyến giao'
+            : 'Mở đơn hàng',
+      to: operationLink(topJob),
+    };
+  if (topAlloc && allocationAt === earliest) {
     const overdue = topAlloc.late ? formatOverdue(topAlloc.committedOn) : null;
-    const amount = qtyText(topAlloc.quantity, topAlloc.unit);
+    const amount = partAmount(topAlloc);
     return {
       eyebrow: topAlloc.late ? (overdue ?? 'Quá hạn giao') : 'Ưu tiên hôm nay',
       urgent: topAlloc.late,
-      title: amount ? `Giao ${amount}` : 'Giao hoa',
+      title: [partTask(topAlloc), amount].filter(Boolean).join(' · '),
       subject: topAlloc.title,
       meta: `Hạn ${date(topAlloc.committedOn)} · Đơn ${topAlloc.code}`,
       ctaLabel: 'Mở phần việc',
@@ -88,8 +170,7 @@ export function pickTodayPriority(work: ArtisanWork | undefined): TodayPriority 
     };
   }
 
-  const topRealloc = work.reallocations.items[0];
-  if (topRealloc) {
+  if (topRealloc && proposalAt === earliest) {
     const amount = qtyText(topRealloc.quantity, topRealloc.unit);
     return {
       eyebrow: 'ƯU TIÊN HÔM NAY',
@@ -102,7 +183,6 @@ export function pickTodayPriority(work: ArtisanWork | undefined): TodayPriority 
     };
   }
 
-  const topBid = work.awaitingBid.items[0];
   if (topBid) {
     const amount = qtyText(topBid.quantity, topBid.unit);
     return {
@@ -133,6 +213,16 @@ export function pickTodayPriority(work: ArtisanWork | undefined): TodayPriority 
     };
   }
 
+  const waiting = work.operations?.[0];
+  if (waiting)
+    return {
+      eyebrow: 'Đang chờ',
+      title: jobLabels[waiting.action],
+      meta: `${waiting.code} · ${waiting.title}`,
+      urgent: false,
+      to: operationLink(waiting),
+      ctaLabel: 'Xem tiến độ',
+    };
   const topDraft = work.draftBatches.items[0];
   if (topDraft) {
     return {

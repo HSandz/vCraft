@@ -8,11 +8,16 @@ import { Account } from '../../modules/auth/account.entity.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
 import type { AuthUser } from '../../modules/auth/auth.types.js';
 import { ArtisanProfile } from '../../modules/artisans/artisan-profile.entity.js';
-import { FlowerCategory } from '../../modules/catalog/catalog.entities.js';
+import { FlowerCategory, Product } from '../../modules/catalog/catalog.entities.js';
 import { OrdersService } from '../../modules/orders/orders.service.js';
 import { Bid, QuotationRequest } from '../../modules/quotations/quotation.entities.js';
 import { QuotationsService } from '../../modules/quotations/quotations.service.js';
 import { Batch } from '../../modules/traceability/traceability.entities.js';
+import {
+  acceptsNewOrders,
+  batchCapacity,
+  readyForDelivery,
+} from '../../modules/traceability/batch-rules.js';
 
 /** Tạo tình huống bằng lệnh thật: không INSERT trực tiếp trạng thái báo giá/đơn. */
 export async function enrichTransactions(app: INestApplication, password: string) {
@@ -107,15 +112,25 @@ export async function enrichTransactions(app: INestApplication, password: string
       allocation.id,
       'Đã kiểm tra quy cách cành và chuẩn bị khu phân loại.',
     );
-    const publishedBatches = await database.getRepository(Batch).find({
-      where: { artisanId: sellerProfile.id, status: 'published' },
-      order: { createdAt: 'ASC' },
-    });
+    const publishedBatches = await database
+      .createQueryBuilder(Batch, 'b')
+      .innerJoin(Product, 'p', 'p.id = b.productId')
+      .where('b.artisanId = :artisanId AND p.categoryId = :categoryId', {
+        artisanId: sellerProfile.id,
+        categoryId: category.id,
+      })
+      .andWhere("b.status = 'published' AND COALESCE(b.expectedUnit, p.unit) = 'canh'")
+      .orderBy('b.createdAt', 'ASC')
+      .addOrderBy('b.code', 'ASC')
+      .getMany();
     const deliveryQty = n === 11 ? quantity - 40 : quantity;
-    const batch = publishedBatches.find((item) => {
-      const cap = item.harvestedQty ?? item.expectedQty;
-      return cap !== null && cap - item.reservedQty >= deliveryQty;
-    });
+    // Phần việc giao ngay phải có thể thu hôm nay, kể cả khi hợp đồng hẹn muộn hơn.
+    const batch = publishedBatches.find(
+      (item) =>
+        acceptsNewOrders(item, today) &&
+        readyForDelivery(item, phase === 5 ? today : allocation.committedOn) &&
+        (batchCapacity(item).availableQty ?? 0) >= deliveryQty,
+    );
     if (batch) {
       await orders.linkBatches(seller, allocation.id, {
         items: [{ batchId: batch.id, allocatedQty: deliveryQty }],

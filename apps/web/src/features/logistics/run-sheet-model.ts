@@ -240,10 +240,32 @@ export function listCompanionStops<T extends StopSummaryItem>(
   };
 }
 
-export function runSheetSummaryCopy(counts: StopStatusCounts): {
+export function runSheetSummaryCopy(
+  counts: StopStatusCounts,
+  upcoming = 0,
+): {
   headline: string;
   subline: string;
 } {
+  if (upcoming > 0) {
+    const pending = counts.planned - upcoming;
+    if (!counts.inTransit && !pending)
+      return {
+        headline: `${upcoming} điểm hẹn ngày tới`,
+        subline: 'Kiểm tra ngày và khung giờ đã hẹn trước khi nhận hoa.',
+      };
+    return {
+      headline: counts.inTransit
+        ? `${counts.inTransit} điểm đang giao`
+        : `${pending} điểm chờ bàn giao`,
+      subline: [
+        counts.inTransit && pending ? `${pending} điểm chờ bàn giao` : '',
+        `${upcoming} điểm hẹn ngày tới`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    };
+  }
   if (counts.inTransit > 0) {
     return {
       headline: `${counts.inTransit} điểm đang giao`,

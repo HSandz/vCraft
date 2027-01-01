@@ -4,6 +4,7 @@ import {
   classifySessionTiming,
   filterGateBookings,
   groupGateBookingsBySession,
+  matchesGateStatus,
   resolveManageTab,
   resolveSelectedSession,
   sessionKeyOf,
@@ -35,6 +36,15 @@ function makeBooking(overrides: Partial<ManagedBooking> = {}): ManagedBooking {
 describe('Phân buổi đón khách & lọc danh sách vé tại cổng vườn', () => {
   // 14:30 giờ Việt Nam ngày 26/12/2026 (07:30 UTC)
   const vnAfternoon = new Date('2026-12-26T07:30:00Z');
+
+  it('không gộp hai khung cùng tên, loại vé hết giờ khỏi hàng chờ soát vé và thanh toán', () => {
+    const expired = makeBooking({ slotId: 'a', status: 'pending_payment', holdExpired: true });
+    const ended = makeBooking({ slotId: 'b', visitEnded: true });
+    expect(buildGateSessions([expired, ended], vnAfternoon)).toHaveLength(2);
+    expect(matchesGateStatus(expired, 'pending_payment')).toBe(false);
+    expect(matchesGateStatus(ended, 'waiting')).toBe(false);
+    for (const ticket of [expired, ended]) expect(matchesGateStatus(ticket, 'closed')).toBe(true);
+  });
 
   it('phân loại đúng buổi đang diễn ra, sắp tới và đã qua theo giờ Việt Nam', () => {
     expect(classifySessionTiming('2026-12-26', '14:00', '16:00', vnAfternoon)).toBe('ongoing');

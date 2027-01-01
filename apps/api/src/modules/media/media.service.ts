@@ -70,7 +70,7 @@ export interface MediaOwnerPolicy {
   lock?(manager: EntityManager, user: AuthUser, ownerId: string): Promise<void>;
   assertView?(user: AuthUser | undefined, ownerId: string): Promise<void>;
   /** Ném lỗi để từ chối xóa ảnh, ví dụ mốc nhật ký không được hết ảnh. */
-  beforeRemove?(ownerId: string, remainingAfter: number): Promise<void>;
+  beforeRemove?(ownerId: string, remainingAfter: number, manager: EntityManager): Promise<void>;
   afterChange?(ownerId: string): Promise<void>;
 }
 
@@ -327,7 +327,7 @@ export class MediaService {
       const repo = manager.getRepository(MediaFile);
       if (!(await repo.existsBy({ id }))) throw notFound('Không tìm thấy ảnh.');
       const count = await repo.countBy({ ownerType: file.ownerType, ownerId: file.ownerId });
-      await policy.beforeRemove?.(file.ownerId, count - 1);
+      await policy.beforeRemove?.(file.ownerId, count - 1, manager);
       await repo.delete({ id });
       await this.queueRemoval(manager, [id]);
     });
@@ -465,8 +465,9 @@ export class MediaService {
     );
   }
 
-  async countFor(ownerType: string, ownerId: string): Promise<number> {
-    return transactionRepository(this.files).countBy({ ownerType, ownerId });
+  async countFor(ownerType: string, ownerId: string, manager?: EntityManager): Promise<number> {
+    const files = manager ? manager.getRepository(MediaFile) : transactionRepository(this.files);
+    return files.countBy({ ownerType, ownerId });
   }
 
   /** Mở ảnh để phục vụ: công khai thì ai cũng xem; riêng tư (minh chứng) phải qua chính sách (NT-ART-01-5). */

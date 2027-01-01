@@ -16,7 +16,7 @@ export const STAGE_COLUMNS: readonly StageColumn[] = [
   { key: 'cham-soc', label: 'Chăm sóc' },
   { key: 'no', label: 'Nở' },
   { key: 'thu-hoach', label: 'Thu hoạch' },
-  { key: 'da-ban', label: 'Đã bán' },
+  { key: 'da-ban', label: 'Đã xuất / đóng' },
 ];
 
 export const REVOKED_STAGE: StageColumn = {
@@ -81,13 +81,17 @@ export function canonicalStageSuggestions(serverSuggestions?: readonly string[] 
  * Lô bị thu hồi luôn tách riêng (`thu-hoi`), không đưa vào đang canh tác.
  */
 export function classifyBatchStage(
-  batch: Pick<BatchSummary, 'status' | 'latestStage' | 'deliveredQty'>,
+  batch: Pick<
+    BatchSummary,
+    'status' | 'latestStage' | 'deliveredQty' | 'expectedQty' | 'harvestedQty'
+  >,
 ): BatchStageKey {
   if (batch.status === 'revoked') return 'thu-hoi';
   if (batch.status === 'closed') return 'da-ban';
-  // Đã có số lượng giao thật thì là Đã bán dù mốc nhật ký mới nhất là gì; cùng quy tắc ở đường đếm
-  // toàn vườn (bỏ qua đọc mốc) để số cột và thẻ trong cột luôn khớp nhau.
-  if (batch.deliveredQty > 0 && batch.status === 'published') return 'da-ban';
+  const capacity = batch.harvestedQty ?? batch.expectedQty;
+  if (batch.deliveredQty > 0 && batch.status === 'published') {
+    return capacity != null && batch.deliveredQty < capacity ? 'thu-hoach' : 'da-ban';
+  }
   const folded = batch.latestStage ? foldStage(batch.latestStage) : '';
   if (folded) {
     if (/\b(da ban|giao hang|ban hang|xuat ban|xuat vuon|dong bo & giao)\b/.test(folded)) {
@@ -121,7 +125,10 @@ export function emptyStageCounts(): Record<BatchStageKey, number> {
 }
 
 export function countBatchesByStage(
-  batches: readonly Pick<BatchSummary, 'status' | 'latestStage' | 'deliveredQty'>[],
+  batches: readonly Pick<
+    BatchSummary,
+    'status' | 'latestStage' | 'deliveredQty' | 'expectedQty' | 'harvestedQty'
+  >[],
 ): Record<BatchStageKey, number> {
   const counts = emptyStageCounts();
   for (const batch of batches) {

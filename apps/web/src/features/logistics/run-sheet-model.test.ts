@@ -222,6 +222,16 @@ describe('mô hình tuyến giao của người giao hàng', () => {
     ]);
   });
 
+  it('tách lịch sắp tới khỏi số cần bàn giao, kể cả khi mọi điểm đều hẹn ngày sau', () => {
+    const counts = countStopStatuses(demoSevenStops);
+    expect(runSheetSummaryCopy(counts, 2)).toEqual({
+      headline: '3 điểm đang giao',
+      subline: '1 điểm chờ bàn giao · 2 điểm hẹn ngày tới',
+    });
+    const planned = countStopStatuses(demoSevenStops.filter((stop) => stop.status === 'planned'));
+    expect(runSheetSummaryCopy(planned, 3).headline).toBe('3 điểm hẹn ngày tới');
+  });
+
   it('chuyển nhóm sang chờ bàn giao, đã bàn giao và cả tuyến không làm mất điểm chờ hay số thứ tự', () => {
     const entries = numberRouteStops(demoSevenStops);
 

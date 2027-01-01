@@ -234,10 +234,48 @@
 
 .diffList {
   margin: 10px 0 12px;
-  padding-inline-start: 18px;
+  padding: 0;
+  list-style: none;
   display: grid;
-  gap: 4px;
+  gap: 0;
   font-size: var(--text-sm);
+}
+
+.diffList .diffRow {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.7fr) repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: center;
+  padding-block: 0.6rem;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.diffRow small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+
+.proposedValue {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+  padding: 0.5rem;
+  border-radius: 6px;
+}
+
+.sameValue {
+  grid-column: span 2;
+  color: var(--muted);
+}
+
+@media (max-width: 42rem) {
+  .diffList .diffRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diffRow > strong {
+    grid-column: 1 / -1;
+  }
 }
 
 .publicLinkRow {

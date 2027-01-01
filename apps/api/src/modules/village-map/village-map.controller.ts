@@ -11,7 +11,8 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { IsOptional, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Max, MaxLength, Min } from 'class-validator';
 import { Trim } from '../../common/dto.js';
 import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -30,6 +31,13 @@ class PinQuery {
   @Trim()
   @MaxLength(80)
   category?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  month?: number;
 }
 
 @Controller()
@@ -42,7 +50,7 @@ export class VillageMapController {
   @Public()
   @Get('map/artisans')
   pins(@Query() query: PinQuery) {
-    return this.map.pins(query.category);
+    return this.map.pins(query.category, query.month);
   }
 
   /** Điểm chung của làng đang Hiển thị (QT-BD-10). */

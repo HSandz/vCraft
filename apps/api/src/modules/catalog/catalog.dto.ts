@@ -267,6 +267,14 @@ export class ProductQuery {
 
 export class MyProductQuery {
   @IsOptional()
+  @IsIn(['name', 'price', 'stock', 'status', 'updated'])
+  sort?: 'name' | 'price' | 'stock' | 'status' | 'updated';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  dir?: 'asc' | 'desc';
+
+  @IsOptional()
   @IsIn(['draft', 'visible', 'hidden'])
   status?: 'draft' | 'visible' | 'hidden';
 

@@ -1,15 +1,15 @@
 import { useId, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router';
 import { QuantityStepper } from '../../components/quantity-stepper';
 import { Button } from '../../components/ui';
-import { unitName } from '../../lib/format';
+import { bundleNote, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { useSession } from '../auth/api';
-import { getProduct, type ProductDetail, type ProductVariant } from '../catalog/api';
+import type { ProductDetail, ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
-import { cartKey, cartSaveKey, saveCartItem, type Cart } from './api';
+import { cartKey, cartSaveKey, saveCartItem, useCart, type Cart } from './api';
 import { OwnProductNote, useFarmRelation } from './own-farm';
 import styles from './retail.module.css';
 
@@ -70,11 +70,15 @@ export function BuyBar({
 function CartForm({
   variant,
   batchId,
+  batchAvailable,
+  batchPrice,
   retailAvailable = true,
   stickyPrice,
 }: {
   variant: ProductVariant;
   batchId?: string;
+  batchPrice?: number;
+  batchAvailable?: number;
   retailAvailable?: boolean;
   stickyPrice?: number;
 }) {
@@ -82,6 +86,18 @@ function CartForm({
   const user = useSession().data?.user;
   const id = useId();
   const navigate = useNavigate();
+  const lines = useCart().data?.groups.flatMap((group) => group.items) ?? [];
+  const inVariant = lines.reduce(
+    (n, row) => n + (row.variantId === variant.id ? row.quantity : 0),
+    0,
+  );
+  const inBatch = batchId
+    ? lines.reduce((n, row) => n + (row.batchId === batchId ? row.quantity : 0), 0)
+    : 0;
+  const capacity = Math.max(
+    0,
+    Math.min(variant.stockQty - inVariant, (batchAvailable ?? Infinity) - inBatch, 1_000_000),
+  );
   const [quantity, setQuantity] = useState<number | ''>(1);
   const write = useMutation({
     mutationKey: cartSaveKey,
@@ -94,6 +110,8 @@ function CartForm({
       }),
     onError: (error) => {
       if (stickyPrice !== undefined) notify.failure(error);
+      void client.invalidateQueries({ queryKey: cartKey });
+      if (batchId) void client.invalidateQueries({ queryKey: ['trace'] });
     },
     onSuccess: (cart, amount) => {
       client.setQueryData([...cartKey, user?.id ?? 'guest'], cart);
@@ -107,10 +125,11 @@ function CartForm({
       </p>
     );
   }
-  const soldOut = variant.stockQty <= 0;
+  const soldOut = capacity <= 0;
+  const inCart = !!(inBatch || inVariant);
   const unit = unitName[variant.unit] ?? variant.unit;
   const valid =
-    quantity !== '' && Number.isInteger(quantity) && quantity > 0 && quantity <= variant.stockQty;
+    quantity !== '' && Number.isInteger(quantity) && quantity > 0 && quantity <= capacity;
   return (
     <form
       className={styles.add}
@@ -121,6 +140,24 @@ function CartForm({
         if (valid && !write.isPending) write.mutate(quantity);
       }}
     >
+      {batchPrice !== undefined && (
+        <div className={styles.batchPrice} aria-live="polite">
+          <span>
+            {vnd(String(batchPrice))} / {unit} · {inCart ? 'Có thể thêm' : 'Còn'}{' '}
+            {capacity.toLocaleString('vi-VN')} {unit}
+          </span>
+          {valid && <strong>Tiền hoa {vnd(String(BigInt(batchPrice) * BigInt(quantity)))}</strong>}
+        </div>
+      )}
+      {variant.unit === 'bo' && variant.bundleSize && (
+        <span className={styles.cartHint}>1 bó = {variant.bundleSize} cành</span>
+      )}
+      {inCart && (
+        <span className={styles.cartHint}>
+          Đã trừ số lượng đang có trong <Link to="/gio-hang">giỏ hàng</Link>.
+          {batchId ? '' : ` Có thể thêm ${capacity.toLocaleString('vi-VN')} ${unit}.`}
+        </span>
+      )}
       <div className={styles.buyRow}>
         <div className={styles.quantity}>
           <label htmlFor={id}>Số lượng mua ({unit})</label>
@@ -129,14 +166,27 @@ function CartForm({
             label={variant.label}
             value={quantity}
             onChange={setQuantity}
-            max={Math.max(1, variant.stockQty)}
+            max={Math.max(1, capacity)}
+            invalid={!soldOut && !valid}
             disabled={soldOut || write.isPending}
           />
         </div>
-        <Button type="submit" busy={write.isPending} disabled={soldOut}>
-          {soldOut ? 'Đã hết hàng' : batchId ? 'Đặt mua từ lứa hoa này' : 'Thêm vào giỏ'}
+        <Button type="submit" busy={write.isPending} disabled={soldOut || !valid}>
+          {soldOut
+            ? inCart
+              ? 'Đã đủ trong giỏ'
+              : 'Đã hết hàng'
+            : batchId
+              ? 'Đặt mua từ lứa hoa này'
+              : 'Thêm vào giỏ'}
         </Button>
       </div>
+      {!soldOut && !valid && (
+        <span className={styles.cartHint} role="alert">
+          Chọn từ 1 đến {capacity.toLocaleString('vi-VN')} {unit}
+          {batchId ? ' của lô này' : ''}.
+        </span>
+      )}
       <Feedback error={write.error} />
       {stickyPrice !== undefined && (
         <BuyBar
@@ -200,18 +250,22 @@ export function AddToCart({
   );
 }
 
-/** Trang truy xuất không có bộ chọn quy cách nên form tự chọn trong các quy cách cùng đơn vị với lô. */
-function BatchCart({
+/** Giá, đơn vị và tồn lô dùng cùng phiên bản đang chọn với phần đầu trang QR. */
+export function BuyFromBatch({
   product,
   batchId,
+  batchAvailable,
   variants,
+  variant,
+  onSelect,
 }: {
   product: ProductDetail;
   batchId: string;
+  batchAvailable: number;
   variants: ProductVariant[];
+  variant: ProductVariant;
+  onSelect: (id: string) => void;
 }) {
-  const [variantId, select] = useState(variants[0]!.id);
-  const variant = variants.find((item) => item.id === variantId) ?? variants[0]!;
   const relation = useFarmRelation(product.artisan.slug);
   if (relation === 'staff') return null;
   if (relation === 'own') return <OwnProductNote />;
@@ -222,11 +276,14 @@ function BatchCart({
         name="variantId"
         label="Phiên bản bán lẻ"
         value={variant.id}
-        onChange={(event) => select(event.target.value)}
+        onChange={(event) => onSelect(event.target.value)}
       >
         {variants.map((item) => (
           <option key={item.id} value={item.id}>
-            {item.label} · {vnd(String(retailPriceOf(product, item)))}/{unitName[item.unit]}
+            {item.label}
+            {bundleNote(item.unit, item.bundleSize)} · {vnd(String(retailPriceOf(product, item)))}/
+            {unitName[item.unit]}
+            {item.stockQty <= 0 ? ' · Hết hàng' : ''}
           </option>
         ))}
       </Control>
@@ -234,31 +291,10 @@ function BatchCart({
         key={variant.id}
         variant={variant}
         batchId={batchId}
+        batchAvailable={batchAvailable}
+        batchPrice={retailPriceOf(product, variant) ?? undefined}
         retailAvailable={product.retailAvailable ?? product.canTransact}
       />
     </>
   );
-}
-
-export function BuyFromBatch({
-  slug,
-  batchId,
-  unit,
-}: {
-  slug: string;
-  batchId: string;
-  unit: string;
-}) {
-  const query = useQuery({
-    queryKey: ['retail-batch-product', slug],
-    queryFn: ({ signal }) => getProduct(slug, signal),
-  });
-  if (!query.data) return null;
-  const product = query.data;
-  const variants = (product.variants ?? []).filter(
-    (variant) => variant.unit === unit && retailPriceOf(product, variant) !== null,
-  );
-  return variants.length ? (
-    <BatchCart product={product} batchId={batchId} variants={variants} />
-  ) : null;
 }

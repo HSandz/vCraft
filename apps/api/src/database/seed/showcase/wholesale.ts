@@ -22,6 +22,11 @@ import { QuotationsService } from '../../../modules/quotations/quotations.servic
 import { RequestLocker } from '../../../modules/quotations/request-locker.js';
 import { listBidLines, listRfqLines } from '../../../modules/quotations/rfq-lines.js';
 import { Batch } from '../../../modules/traceability/traceability.entities.js';
+import {
+  acceptsNewOrders,
+  batchCapacity,
+  readyForDelivery,
+} from '../../../modules/traceability/batch-rules.js';
 import { CATEGORY_NAMES } from '../base.js';
 import { STEM_PRICE_BANDS, POT_PRICE_BANDS } from '../village.js';
 import {
@@ -463,6 +468,7 @@ export async function* wholesaleStory(ctx: ShowcaseContext, input: WholesaleOpti
       allocations.map(({ id }) => id),
       slot,
       shipper.id,
+      { changeNote: 'Dữ liệu minh họa, các bên đã thống nhất khung giờ của xe lạnh.' },
     );
     for (const id of manifest.shipmentIds) {
       const row = await manager.findOneByOrFail(Shipment, { id });
@@ -481,6 +487,7 @@ export async function* wholesaleStory(ctx: ShowcaseContext, input: WholesaleOpti
           slot,
           amount,
           real === '3pl' ? shipper.id : undefined,
+          { changeNote: 'Dữ liệu minh họa, khách và vườn đã thống nhất lịch thực tế.' },
         );
         drops.push({ id: row.id, allocation });
       }
@@ -609,9 +616,10 @@ async function linkLot(
   category: number,
   unit: string,
 ) {
-  // Đơn chia theo dòng chỉ nhận đúng lô đã ghi trong chào giá; bộ này chào giá không kèm lô.
+  // Dữ liệu nhiều dòng này chào giá không gắn lô. Giữ đúng hợp đồng, không tự thêm nguồn.
   if (allocation.contractSnapshot?.lines) return;
-  const lot = await ctx.manager
+  const today = vnDate(ctx.clock.now());
+  const lots = await ctx.manager
     .createQueryBuilder(Batch, 'b')
     .innerJoin('products', 'p', 'p.id = b."productId"')
     .where('b."artisanId" = :farm AND p."categoryId" = :category', {
@@ -620,11 +628,16 @@ async function linkLot(
     })
     .andWhere(`b.status = 'published' AND b."expectedUnit" = :unit`, { unit })
     .andWhere('b."publishedAt" <= :now', { now: ctx.clock.now() })
-    .andWhere('b."expectedQty" - b."reservedQty" - b."deliveredQty" >= :quantity', {
-      quantity: allocation.quantity,
-    })
     .orderBy('b."startDate"')
-    .getOne();
+    .addOrderBy('b.code')
+    .getMany();
+  const lot = lots.find(
+    (b) =>
+      acceptsNewOrders(b, today) &&
+      readyForDelivery(b, today) &&
+      readyForDelivery(b, allocation.committedOn) &&
+      (batchCapacity(b).availableQty ?? 0) >= allocation.quantity,
+  );
   if (lot)
     await ctx.app
       .get(OrdersService)

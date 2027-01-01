@@ -17,7 +17,7 @@ import {
   StatusPill,
 } from '../../components/ui';
 import { ApiError } from '../../lib/api';
-import { unitName } from '../../lib/format';
+import { bundleNote, date, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { AddressForm } from '../auth/address-form';
 import {
@@ -97,6 +97,7 @@ function Checkout() {
       return checkoutCart({
         addressId: address?.id,
         revision: cart.data?.revision,
+        deliveryOn: cart.data?.deliveryOn,
         addressSnapshot: address && buildAddressSnapshot(address),
         timeSlot: slot,
         paymentMethod: method,
@@ -125,6 +126,24 @@ function Checkout() {
       />
     );
 
+  if (cart.data.needsReview)
+    return (
+      <Notice tone="warning" title="Giỏ hàng cần điều chỉnh">
+        {cart.data.groups
+          .filter((g) => g.canTransact)
+          .flatMap((g) => g.items)
+          .filter((i) => !i.available || i.quantity > i.maxQuantity)
+          .map((i) => (
+            <p key={i.variantId + (i.batchId ?? '')}>
+              {i.productName} · {i.label}
+              {i.batchCode ? ' · ' + i.batchCode : ''}.{' '}
+              {i.availabilityReason ??
+                `Bạn chọn ${i.quantity}, còn ${i.maxQuantity} ${unitName[i.unit]}.`}
+            </p>
+          ))}
+        <ActionLink to="/gio-hang">Chỉnh giỏ hàng</ActionLink>
+      </Notice>
+    );
   const eligibleGroups = cart.data.groups.filter((group) => group.canTransact);
   const blockedGroups = cart.data.groups.filter((group) => !group.canTransact);
   const hasPayable = eligibleGroups.length > 0;
@@ -134,15 +153,25 @@ function Checkout() {
     if (editor) void navigate(-1);
   };
 
-  const disabledReason = !user.emailVerifiedAt
-    ? 'Xác minh email trước khi đặt mua.'
-    : !hasPayable
-      ? 'Không có nhà vườn đủ điều kiện giao dịch trong giỏ hàng.'
-      : !address
-        ? 'Thêm địa chỉ giao hàng ở bước trên để đặt mua.'
-        : '';
+  const codInvalid =
+    method === 'cod' &&
+    (BigInt(cart.data.totalVnd) > COD_LIMIT_VND || eligibleGroups.some((g) => !g.codEnabled));
+  const disabledReason = codInvalid
+    ? 'Giỏ hàng đã thay đổi. Chọn phương thức thanh toán khác.'
+    : !user.emailVerifiedAt
+      ? 'Xác minh email trước khi đặt mua.'
+      : !hasPayable
+        ? 'Không có nhà vườn đủ điều kiện giao dịch trong giỏ hàng.'
+        : !address
+          ? 'Thêm địa chỉ giao hàng ở bước trên để đặt mua.'
+          : '';
   const submitDisabled =
-    !user.emailVerifiedAt || cartBusy || !address || !hasPayable || addresses.isFetching;
+    codInvalid ||
+    !user.emailVerifiedAt ||
+    cartBusy ||
+    !address ||
+    !hasPayable ||
+    addresses.isFetching;
 
   return (
     <>
@@ -192,7 +221,13 @@ function Checkout() {
       <form
         id={checkoutFormId}
         method="post"
-        onSubmit={(event) => write.submit(event, undefined)}
+        onSubmit={(event) => {
+          if (submitDisabled) {
+            event.preventDefault();
+            return;
+          }
+          write.submit(event, undefined);
+        }}
       />
       {blockedGroups.length > 0 && (
         <Notice
@@ -250,7 +285,7 @@ function Checkout() {
           )}
           <fieldset className={styles.step}>
             <legend>Khung giờ giao</legend>
-            <p className={styles.stepHint}>Chọn giờ mong muốn. Nhà vườn sẽ xác nhận ngày giao.</p>
+            <p className={styles.stepHint}>{cart.data.cutoffHint}</p>
             <div className={styles.slots}>
               {deliverySlots.map((time) => (
                 <label key={time} className={styles.slot}>
@@ -276,7 +311,12 @@ function Checkout() {
             formId={checkoutFormId}
           />
         </div>
-        <Summary groups={eligibleGroups} totalVnd={cart.data.totalVnd} method={method}>
+        <Summary
+          deliveryOn={cart.data.deliveryOn}
+          groups={eligibleGroups}
+          totalVnd={cart.data.totalVnd}
+          method={method}
+        >
           <div className={styles.recap} aria-live="polite">
             <FactList
               layout="rows"
@@ -292,6 +332,7 @@ function Checkout() {
                   hint: address ? formatAddressRegion(address) : null,
                   wide: true,
                 },
+                { label: 'Ngày giao dự kiến', value: date(cart.data.deliveryOn) },
                 { label: 'Khung giờ', value: slot },
                 { label: 'Thanh toán', value: paymentMethods[method].label },
               ]}
@@ -453,6 +494,7 @@ function Methods({
 }
 
 function Summary({
+  deliveryOn,
   groups,
   totalVnd,
   method,
@@ -461,6 +503,7 @@ function Summary({
   groups: Cart['groups'];
   totalVnd: string;
   method: PaymentMethod;
+  deliveryOn: string;
   children: React.ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -468,8 +511,6 @@ function Summary({
   const [beforeSummary, setBeforeSummary] = useState(false);
   const [expandedFarms, setExpandedFarms] = useState<Record<string, boolean>>({});
   const split = `${groups.length} đơn từ ${groups.length} vườn`;
-  const cutoff = groups[0]?.cutoffHint;
-  const commonCutoff = cutoff && groups.every((group) => group.cutoffHint === cutoff);
   const multiFarm = groups.length > 1;
   const totalItems = groups.reduce((sum, group) => sum + group.items.length, 0);
   const flowersSubtotal = groups.reduce((sum, group) => sum + BigInt(group.subtotalVnd), 0n);
@@ -500,10 +541,8 @@ function Summary({
         <div className={styles.split}>
           <strong>{split}</strong>
           <span>
-            {paymentMethods[method].label} · Ngày giao chờ {multiFarm ? 'từng vườn' : 'vườn'} xác
-            nhận.
+            {paymentMethods[method].label} · Dự kiến giao {date(deliveryOn)}
           </span>
-          {commonCutoff && <span>{cutoff}</span>}
         </div>
       )}
       {multiFarm && (
@@ -568,16 +607,18 @@ function Summary({
               </button>
               {expanded && (
                 <div id={detailId} className={styles.farmDetail}>
-                  {!commonCutoff && group.cutoffHint && (
-                    <p className={styles.hint}>{group.cutoffHint}</p>
-                  )}
                   <dl>
                     {group.items.map((item) => (
                       <div key={item.variantId + (item.batchId ?? '')}>
                         <dt>
                           <span className={styles.lineName}>{item.productName}</span>
                           <span className={styles.lineMeta}>
-                            {item.label && <span>{item.label}</span>}
+                            {item.label && (
+                              <span>
+                                {item.label}
+                                {bundleNote(item.unit, item.bundleSize)}
+                              </span>
+                            )}
                             {item.batchCode && <span>Lô {item.batchCode}</span>}
                             <span className={styles.lineQty}>
                               {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
@@ -638,7 +679,9 @@ function Summary({
           >
             Kiểm tra {groups.length} đơn
           </Button>
-          <p>{paymentMethods[method].label} · Chờ xác nhận ngày giao</p>
+          <p>
+            {paymentMethods[method].label} · Dự kiến giao {date(deliveryOn)}
+          </p>
         </div>
       )}
     </aside>
@@ -684,9 +727,12 @@ function Placed({ result, cartSnapshot }: { result: CheckoutResult; cartSnapshot
               ? `Đặt mua thành công · ${result.orders.length} đơn bán lẻ`
               : `Đã tạo ${result.orders.length} đơn bán lẻ · Chờ thanh toán`}
           </h2>
+          {cartSnapshot?.deliveryOn && (
+            <p className={styles.stepHint}>Dự kiến giao ngày {date(cartSnapshot.deliveryOn)}.</p>
+          )}
           {!result.payment && (
             <p className={styles.stepHint}>
-              Đơn thu hộ (COD) đã được gửi tới nhà vườn để xác nhận lịch giao.
+              Đơn thu hộ (COD) đã được gửi tới nhà vườn để chuẩn bị.
             </p>
           )}
         </header>
@@ -734,7 +780,9 @@ function Placed({ result, cartSnapshot }: { result: CheckoutResult; cartSnapshot
                         <div className={styles.orderItemInfo}>
                           <strong>{item.productName}</strong>
                           <span>
-                            {item.label} · {item.quantity.toLocaleString('vi-VN')}{' '}
+                            {item.label}
+                            {bundleNote(item.unit, item.bundleSize)} ·{' '}
+                            {item.quantity.toLocaleString('vi-VN')}{' '}
                             {unitName[item.unit] ?? item.unit}
                           </span>
                         </div>

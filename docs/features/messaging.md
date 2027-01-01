@@ -4,6 +4,12 @@
 
 Hộp thư triển khai các yêu cầu nhắn tin của [đặc tả thương mại](../srs-commercial.md#511-in-app-messaging--negotiation-threads-messaging). Mỗi hội thoại gắn với nhà vườn, yêu cầu báo giá, đơn sỉ, đơn lẻ hoặc khiếu nại. Khách và từng vườn nhận yêu cầu có luồng riêng.
 
+## Không bỏ sót giao dịch trong hộp thư
+
+Chọn **Chưa đọc** hoặc **Đang tranh chấp** rồi nhập từ khóa. [Trang hộp thư](../../apps/web/src/features/messaging/pages.tsx) giữ bộ lọc bằng `loc=chua-doc` hoặc `loc=tranh-chap` khi vào hội thoại và quay lại. Mã giao dịch và trạng thái giúp phân biệt hai đơn của cùng một người. Liên kết trong luồng khiếu nại mở hồ sơ theo vai trò, kể cả đơn lẻ của vườn. Nhân viên vườn không có đường mở hồ sơ khiếu nại sỉ dành cho chủ vườn.
+
+[Dịch vụ hội thoại](../../apps/api/src/modules/messaging/messaging.service.ts) lấy 100 luồng gần nhất trong phạm vi tài khoản và giữ thêm luồng chưa đọc hoặc hồ sơ đang chờ phản hồi, hòa giải hay đã ra quyết định chưa đóng. Điều kiện quyền được áp dụng trước khi lấy danh sách. Mở hai hội thoại của cùng một khách, lọc theo mã và kiểm tra đường về hồ sơ bằng [kiểm thử liên kết](../../apps/web/src/features/messaging/model.test.ts) và [kiểm thử hộp thư](../../tests/e2e/experience.spec.ts).
+
 ## Mục đích và cách sử dụng
 
 Mở hội thoại từ hồ sơ vườn, yêu cầu báo giá, đơn hàng hoặc hồ sơ khiếu nại. **Hộp thư** liệt kê các cuộc trò chuyện và số tin chưa đọc. Người gửi có thể bổ sung ảnh, đính kèm thẻ sản phẩm, lô hoặc chào giá, sửa trong năm phút và thu hồi tin. Điều phối hoặc kiểm duyệt có thể đọc nội dung gốc và lịch sử sửa trong các luồng đơn và khiếu nại thuộc phạm vi hòa giải.

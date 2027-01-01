@@ -8,7 +8,7 @@ import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
 
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { activeFarmSql } from '../artisans/farm-access.js';
+import { activeFarmSql, tradingFarmSql } from '../artisans/farm-access.js';
 
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
@@ -16,7 +16,8 @@ import { visitStatus } from '../village-map/visit-status.js';
 import { Batch, Milestone } from '../traceability/traceability.entities.js';
 import { NewsPost } from '../community/news.entity.js';
 
-import { Product } from './catalog.entities.js';
+import { Product, ProductVariant } from './catalog.entities.js';
+import { retailPromise } from '../retail/retail-rules.js';
 import { CatalogCategoriesService } from './catalog-categories.service.js';
 import { CatalogPublicService } from './catalog-public.service.js';
 import { CatalogHomeSectionsService } from './catalog-home-sections.service.js';
@@ -191,6 +192,34 @@ export class CatalogHomeService {
     return picked;
   }
 
+  /** Khác với lịch khai theo mùa, chỉ gắn nhãn lô đang nhận đơn khi ghép được biến thể bán lẻ. */
+  private async openLotProducts(now: Date) {
+    const rows = await visibleProductsQuery(this.products)
+      .innerJoin(Batch, 'b', 'b.productId = p.id AND b.artisanId = ap.id')
+      .innerJoin(
+        ProductVariant,
+        'v',
+        'v.productId = p.id AND v.unit = COALESCE(b.expectedUnit, p.unit)',
+      )
+      .select('p.id', 'id')
+      .distinct(true)
+      .andWhere(tradingFarmSql('ap', 'ac'))
+      .andWhere(
+        "b.status = 'published' AND b.startDate <= :today AND (b.saleEndsOn IS NULL OR b.saleEndsOn >= :today)",
+        { today: vnDate(now) },
+      )
+      .andWhere('COALESCE(b.harvestedQty, b.expectedQty) > b.reservedQty')
+      .andWhere(
+        '(b.harvestedQty > 0 OR (b.harvestedQty IS NULL AND b.expectedHarvestOn <= :deliveryOn))',
+        { deliveryOn: retailPromise(now).deliveryOn },
+      )
+      .andWhere(
+        'v.isActive = true AND v.stockQty > 0 AND p.retailEnabled = true AND COALESCE(v.retailPrice, p.retailPrice) > 0',
+      )
+      .getRawMany<{ id: string }>();
+    return new Set(rows.map((row) => row.id));
+  }
+
   /** Trang chủ triển lãm (SRS 7.3, luồng 1): nhà vườn tiêu biểu, hoa vào mùa, lô mới, tin công khai. */
   async home() {
     const now = this.clock.now();
@@ -317,25 +346,27 @@ export class CatalogHomeService {
           .reverse(),
       };
     });
-    const [experiences, moments, reviews] = await Promise.all([
+    const [experiences, moments, reviews, openLots] = await Promise.all([
       this.sections.homeExperiences(now),
       this.sections.homeMoments(now, batchCoverIds),
       this.sections.homeReviews(),
+      this.openLotProducts(now),
     ]);
     return {
       stats,
       fieldStatus,
-      seasonCalendar: categories.map((category) => ({
-        slug: category.slug,
-        name: category.name,
-        months: [
-          ...new Set(
-            allVisible
-              .filter((p) => p.categoryId === category.id)
-              .flatMap((p) => p.seasonMonths ?? []),
-          ),
-        ].sort((a, b) => a - b),
-      })),
+      seasonAsOf: vnDate(now),
+      seasonCalendar: categories.map((category) => {
+        const matching = allVisible.filter((p) => p.categoryId === category.id);
+        const months = (products: Product[]) =>
+          [...new Set(products.flatMap((p) => p.seasonMonths ?? []))].sort((a, b) => a - b);
+        return {
+          slug: category.slug,
+          name: category.name,
+          months: months(matching),
+          openLotMonths: months(matching.filter((p) => openLots.has(p.id))),
+        };
+      }),
       categories,
       seasonal: { month, inSeason, products },
       artisans: artisans.map((a) => {

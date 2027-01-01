@@ -53,7 +53,14 @@ export class BiddingService {
       assertAcceptingBids(request, this.clock.now());
       const lines = await listRfqLines(manager, requestId);
       if (dto.lineItems) {
-        await validateBidLines(manager, lines, dto.lineItems, profile.id);
+        await validateBidLines(
+          manager,
+          lines,
+          dto.lineItems,
+          profile.id,
+          vnDate(this.clock.now()),
+          dto.deliverableOn,
+        );
         const first =
           dto.lineItems.find((line) => line.rfqLineItemId === lines[0]?.id) ?? dto.lineItems[0]!;
         dto = { ...dto, quantity: first.maxQuantity, unitPrice: first.unitPrice };

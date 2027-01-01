@@ -178,6 +178,12 @@ export type AllocationStatus =
   | 'reallocated'
   | 'cancelled';
 
+/** refId trỏ đến dòng yêu cầu đã chốt, hoặc lô giữ hàng với đơn một mặt hàng không có dòng. */
+export interface DeliveryItem {
+  refId: string;
+  quantity: number;
+}
+
 @Entity('allocations')
 @Index('IDX_51f7af2f9c9ccdddf83946a096', ['orderId'])
 @Index('IDX_dfb2fa603c8045379261bf95f3', ['artisanId'])
@@ -230,6 +236,13 @@ export class Allocation {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   shortfallReason!: string | null;
+
+  /** Nguồn vườn bổ sung cho các dòng không ghim lô. Giữ nguyên hợp đồng gốc. */
+  @Column({ type: 'jsonb', nullable: true })
+  lineSources!: { rfqLineItemId: string; batchId: string }[] | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  deliveredItems!: DeliveryItem[] | null;
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   cancelReason!: string | null;

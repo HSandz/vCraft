@@ -89,6 +89,58 @@ describe('buyerOverviewPlan & buildBuyerTodo', () => {
     expect(todo.map((item) => item.key)).toEqual(['order-late-summary', 'wholesale-w-soon']);
   });
 
+  it('ưu tiên vé và tiền còn hạn ngắn, theo dõi riêng hai phần của một đơn', () => {
+    const entry = { id: 'order', title: 'Đơn nhiều hộ', code: 'YC-01' };
+    const data = emptyDashboard({
+      wholesaleDeliveries: [
+        {
+          ...entry,
+          allocationId: 'a',
+          farmName: 'Vườn A',
+          unitTotals: [{ unit: 'canh', quantity: 500 }],
+          dueAt: '2026-12-27T12:00:00Z',
+        },
+        {
+          ...entry,
+          allocationId: 'b',
+          farmName: 'Vườn B',
+          unitTotals: [{ unit: 'cay', quantity: 4 }],
+          dueAt: '2026-12-27T11:00:00Z',
+        },
+      ],
+      payments: [
+        { ...entry, kind: 'wholesale', count: 1, amountVnd: '3500000', dueAt: null },
+        {
+          ...entry,
+          id: 'solo',
+          kind: 'retail',
+          count: 2,
+          amountVnd: '80000',
+          dueAt: '2026-12-26T07:29:00Z',
+        },
+        {
+          ...entry,
+          id: 'visit',
+          code: 'VE-01',
+          kind: 'tour',
+          count: 1,
+          amountVnd: '30000',
+          dueAt: '2026-12-26T07:08:00Z',
+        },
+      ],
+      counts: { action: 5, inTransit: 0, tours: 0 },
+    });
+    const todo = buildBuyerTodo(data, { lateTotal: 1 }, now);
+    expect(todo[0]?.to).toBe('/ve-tham-quan/VE-01#thanh-toan-ve');
+    expect(todo[1]?.title).toContain('chung 2 đơn');
+    expect(todo.find((i) => i.key === 'pay-wholesale-order')?.title).toContain('3.500.000');
+    expect(todo.filter((i) => i.status === 'delivered').map((i) => i.to)).toEqual([
+      '/don-hang/order#phan-b',
+      '/don-hang/order#phan-a',
+    ]);
+    expect(todo.at(-1)?.title).toContain('500 cành của Vườn A');
+  });
+
   it('khách chỉ có vé tham quan sắp tới chuyển sang chế độ tour và hạ nút tạo báo giá xuống thứ cấp', () => {
     const data = emptyDashboard({
       upcomingTours: [

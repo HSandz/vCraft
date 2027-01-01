@@ -75,6 +75,11 @@ export class BatchDto {
   expectedHarvestOn?: string | null;
 
   @EmptyToNull()
+  @IsOptional()
+  @IsDay({ message: 'Ngày cuối nhận đơn không hợp lệ.' })
+  saleEndsOn?: string | null;
+
+  @EmptyToNull()
   @Trim()
   @IsOptional()
   @IsString()
@@ -113,11 +118,33 @@ export class CreateMilestoneDto extends MilestoneDto {
 
 export class MyBatchQuery {
   @IsOptional()
+  @IsIn(['recent', 'name', 'harvest', 'sale'])
+  sort?: 'recent' | 'name' | 'harvest' | 'sale';
+
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @IsOptional()
+  @IsIn(PRODUCT_UNITS)
+  unit?: string;
+
+  @IsOptional()
+  @IsDay()
+  deliverOn?: string;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
   @IsUUID()
   productId?: string;
 
   @IsOptional()
-  @IsIn(['draft', 'published', 'closed', 'revoked', 'public'])
+  @IsIn(['draft', 'published', 'closed', 'revoked', 'public', 'available'])
   status?: string;
 
   @IsOptional()

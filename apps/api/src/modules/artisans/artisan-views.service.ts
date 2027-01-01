@@ -67,6 +67,7 @@ export class ArtisanViewService {
       /** Trùng `status`; giữ tên cũ cho giao diện chưa chuyển. */
       accountStatus: profile.status,
       statusReason: profile.statusReason,
+      updatedAt: profile.updatedAt.toISOString(),
       version: profile.version,
       /** Lúc hộ nộp hồ sơ lần đầu; nộp lại không đổi mốc này. */
       submittedAt: profile.createdAt.toISOString(),

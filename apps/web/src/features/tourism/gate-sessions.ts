@@ -31,8 +31,12 @@ export function vnNowParts(now: Date = new Date()): { date: string; time: string
 }
 
 export function sessionKeyOf(
-  booking: Pick<ManagedBooking, 'visitDate' | 'startTime' | 'endTime' | 'experienceTitle'>,
+  booking: Pick<
+    ManagedBooking,
+    'slotId' | 'visitDate' | 'startTime' | 'endTime' | 'experienceTitle'
+  >,
 ): string {
+  if (booking.slotId) return booking.slotId;
   return `${booking.visitDate.slice(0, 10)}|${booking.startTime}|${booking.endTime}|${booking.experienceTitle}`;
 }
 
@@ -56,7 +60,7 @@ export function isOpenReport(booking: Pick<ManagedBooking, 'reportedAt' | 'repor
 }
 
 /**
- * Gom danh sách đặt vé từ API thành các buổi theo đúng ngày, khung giờ và tên trải nghiệm.
+ * Gom vé theo mã khung. Dữ liệu cũ thiếu mã dùng ngày, giờ và tên trải nghiệm.
  * Ưu tiên xếp buổi đang diễn ra lên đầu, kế đến là buổi sắp tới gần nhất, rồi mới tới buổi đã qua.
  */
 export function buildGateSessions(
@@ -87,7 +91,7 @@ export function buildGateSessions(
       totalGuests += b.guests;
       if (isOpenReport(b)) {
         openReports += 1;
-      } else if (b.status === 'confirmed') {
+      } else if (b.status === 'confirmed' && !b.visitEnded) {
         waitingBookings += 1;
         waitingGuests += b.guests;
       } else if (b.status === 'checked_in' || b.status === 'completed') {
@@ -175,6 +179,8 @@ function foldVietnamese(text: string): string {
 export function matchesGateStatus(booking: ManagedBooking, filter: GateStatusFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'reported') return isOpenReport(booking);
+  if (booking.holdExpired || (booking.status === 'confirmed' && booking.visitEnded))
+    return filter === 'closed' && !isOpenReport(booking);
   if (filter === 'waiting') return booking.status === 'confirmed' && !isOpenReport(booking);
   if (filter === 'checked_in') {
     return booking.status === 'checked_in' || booking.status === 'completed';

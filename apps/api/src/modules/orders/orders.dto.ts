@@ -123,7 +123,19 @@ export class LinkBatchItemDto {
   allocatedQty!: number;
 }
 
+export class SourceDto {
+  @IsUUID() rfqLineItemId!: string;
+  @IsUUID() batchId!: string;
+}
+
 export class LinkBatchesDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => SourceDto)
+  lineSources?: SourceDto[];
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)

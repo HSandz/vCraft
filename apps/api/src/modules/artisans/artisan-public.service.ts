@@ -22,6 +22,7 @@ import { ArtisanProfile } from './artisan-profile.entity.js';
 import { OWNER } from './artisan-guards.js';
 import { ArtisanViewService } from './artisan-views.service.js';
 import { activeFarmSql } from './farm-access.js';
+import { applyGardenFilters } from './garden-filters.js';
 import { gardenPreview } from './garden-preview.js';
 import { Certificate } from './certificate.entity.js';
 
@@ -61,18 +62,20 @@ export class ArtisanPublicService {
     return qb.orderBy('p.name', 'ASC').addOrderBy('p.id', 'ASC').limit(20).getRawMany();
   }
 
-  async listPublic(query: { q?: string; category?: string; page: number; pageSize: number }) {
+  async listPublic(query: {
+    q?: string;
+    category?: string;
+    month?: number;
+    page: number;
+    pageSize: number;
+  }) {
     const qb = this.publicQuery();
     if (query.q) {
       qb.andWhere(this.dialect.accentInsensitiveLike('p.name', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }
-    if (query.category) {
-      qb.innerJoin(FlowerCategory, 'c', 'c.id = p.mainCategoryId').andWhere('c.slug = :category', {
-        category: query.category,
-      });
-    }
+    applyGardenFilters(qb, this.dialect, query);
     const [rows, total] = await qb
       .orderBy('p.name', 'ASC')
       .addOrderBy('p.id', 'ASC')

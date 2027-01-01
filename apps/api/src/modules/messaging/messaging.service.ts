@@ -59,6 +59,7 @@ interface Conversation {
   contextCode?: string | null;
   contextTitle?: string | null;
   retailDispute?: boolean;
+  disputeStatus?: string;
   lastMessageAt: Date | null;
 }
 interface Message {
@@ -104,13 +105,17 @@ function threadQuery(manager: EntityManager, lock = false) {
     .addSelect('q_disp.title', 'disputeOrderTitle')
     .addSelect('ro_disp.code', 'disputeRetailCode')
     .addSelect('d_disp.reason', 'disputeReason')
+    .addSelect('d_disp.status', 'disputeStatus')
     .addSelect('d_disp.retailOrderId', 'disputeRetailOrderId');
 }
 
 function extractThreadContext(
   contextType: ContextType,
   row: Record<string, unknown>,
-): Pick<Conversation, 'farmSlug' | 'contextCode' | 'contextTitle' | 'retailDispute'> {
+): Pick<
+  Conversation,
+  'farmSlug' | 'contextCode' | 'contextTitle' | 'retailDispute' | 'disputeStatus'
+> {
   const firstText = (...values: unknown[]): string | null => {
     for (const value of values) {
       if (typeof value === 'string' && value.trim()) return value.trim();
@@ -139,6 +144,9 @@ function extractThreadContext(
     contextCode,
     contextTitle,
     ...(retailDispute !== undefined ? { retailDispute } : {}),
+    ...(contextType === 'dispute_thread' && typeof row.disputeStatus === 'string'
+      ? { disputeStatus: row.disputeStatus }
+      : {}),
   };
 }
 
@@ -387,17 +395,13 @@ export class MessagingService {
   async list(user: AuthUser) {
     const manager = this.manager();
     const farmId = await this.farmId(manager, user);
+    const unread = manager
+      .createQueryBuilder(MessageEntity, 'm')
+      .where('m.conversationId = c.id AND m.senderId <> :uid')
+      .andWhere('(r.lastReadAt IS NULL OR m.createdAt > r.lastReadAt)');
     const query = threadQuery(manager)
       .leftJoin(ConversationRead, 'r', 'r.conversationId = c.id AND r.accountId = :uid')
-      .addSelect(
-        (unread) =>
-          unread
-            .select('COUNT(*)')
-            .from(MessageEntity, 'm')
-            .where('m.conversationId = c.id AND m.senderId <> :uid')
-            .andWhere('(r.lastReadAt IS NULL OR m.createdAt > r.lastReadAt)'),
-        'unread',
-      )
+      .addSelect(`(${unread.select('COUNT(*)').getQuery()})`, 'unread')
       // Trích dòng tin cuối để phân biệt các hội thoại với cùng một vườn; tin đã thu hồi không lộ nội dung.
       .addSelect(
         (last) =>
@@ -412,13 +416,25 @@ export class MessagingService {
       )
       .setParameter('uid', user.id)
       .orderBy('COALESCE(c.lastMessageAt, c.createdAt)', 'DESC')
-      .addOrderBy('c.id', 'ASC')
-      .limit(100);
+      .addOrderBy('c.id', 'ASC');
     // Khách luôn xem được hội thoại của mình; thêm hội thoại của nhà vườn và (với người điều phối) luồng đơn/khiếu nại.
     const visible = ['c.buyerId = :uid'];
     if (farmId) visible.push('c.artisanId = :farmId');
     if (isMediator(user.role)) visible.push("c.contextType IN ('order_thread','dispute_thread')");
-    query.where(visible.join(' OR '), { farmId });
+    // Chỉ giới hạn lịch sử thông thường, không bỏ tin chưa đọc hoặc hồ sơ còn mở.
+    const scope = '(' + visible.join(' OR ') + ')';
+    const recent = manager
+      .createQueryBuilder(ConversationEntity, 'c')
+      .select('c.id')
+      .where(scope)
+      .orderBy('COALESCE(c.lastMessageAt, c.createdAt)', 'DESC')
+      .addOrderBy('c.id', 'ASC')
+      .limit(100);
+    query
+      .where(scope, { farmId })
+      .andWhere(
+        `(c.id IN (${recent.getQuery()}) OR d_disp.status IN ('awaiting_vendor_response','under_mediation','resolved') OR EXISTS (${unread.select('1').getQuery()}))`,
+      );
     const { entities, raw } = await query.getRawAndEntities();
     const items = entities.map((entity, index) => {
       const contextType = entity.contextType as ContextType;

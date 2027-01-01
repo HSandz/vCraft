@@ -12,6 +12,7 @@ export interface FarmAnalyticsResponse {
   period: Period;
   from: string;
   to: string;
+  previous?: { from: string; to: string; gmvVnd: string };
   farm: { id: string; name: string; slug: string };
   channels: {
     wholesale: ChannelBreakdown;
@@ -43,6 +44,7 @@ export interface FarmAnalyticsResponse {
   topProducts: {
     productId: string;
     productName: string;
+    unit: string;
     unitsSold: number;
     revenueVnd: string;
   }[];
@@ -51,6 +53,7 @@ export interface FarmAnalyticsResponse {
     code: string;
     batchName: string;
     productName: string;
+    actual: boolean;
     capacityQty: number;
     availableQty: number;
     unit: string;
@@ -62,7 +65,7 @@ export interface AdminAnalyticsResponse {
   from: string;
   to: string;
   financeRestricted: boolean;
-  /** Kỳ liền trước cùng độ dài, để so sánh; máy chủ bản cũ chưa trả trường này. */
+  /** Kỳ liền trước cùng số ngày hoặc 12 tháng lịch, để so sánh; máy chủ bản cũ chưa trả trường này. */
   previous?: {
     from: string;
     to: string;

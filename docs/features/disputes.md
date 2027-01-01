@@ -4,6 +4,12 @@
 
 Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01…04 và SM-07. Phản ánh cũ của đơn lịch sử vẫn hiển thị cho khách mua và BQL theo quy trình cũ.
 
+## Kiểm nhận và mức hoàn khi giao thiếu
+
+Mỗi phần hàng đã giao có hạn kiểm nhận riêng. Từ trang đơn hoặc thông báo, mở đúng hồ sơ để xem yêu cầu và nhắn tin trong ngữ cảnh giao dịch đó (neo `#phan-` dẫn về đúng phần hàng trên đơn). Khiếu nại sỉ của vườn dành cho chủ vườn; nhân viên vườn chỉ thấy hạn và lời nhắc báo chủ vườn trên phần việc và bị từ chối khi mở hồ sơ (403). Với đơn lẻ, nhân viên cũng thấy hạn và lời nhắc báo chủ vườn, chỉ chủ vườn phản hồi.
+
+[Dịch vụ khiếu nại](../../apps/api/src/modules/disputes/disputes.service.ts) dùng chi tiết đã giao và đơn giá hợp đồng để trả `shortRefundVnd`. [Quyết toán](../../apps/api/src/modules/orders/fulfillment.service.ts) lấy mức cao hơn giữa khoản hoàn theo quyết định và giá trị hàng chưa giao. Ví dụ đã thiếu 5 chậu giá 20.000đ thì bác yêu cầu bồi thường vẫn phải hoàn 100.000đ. Nếu lịch sử nhiều dòng không đủ dữ kiện để tính, máy chủ chặn quyết định, chấp nhận và quyết toán giao bù với mã `DELIVERY_ITEMS_REQUIRED` (không ghi đè sổ cũ, cần đối chiếu riêng); [giao diện khiếu nại](../../apps/web/src/features/disputes/pages.tsx) tránh ép kiểu số lớn từ giá trị rỗng, hiển thị cảnh báo, khóa nút chấp nhận yêu cầu khi chưa đủ dữ kiện nhưng vẫn cho chủ vườn gửi đối chứng. Khi chủ vườn bật xác thực hai bước và bấm chấp nhận yêu cầu, bước xác thực hiển thị ngay trên biểu mẫu mà không tự gửi lại yêu cầu cũ. Xem [đối chiếu chuyến](logistics.md#đối-chiếu-chuyến-và-chốt-giao-thiếu) và [kiểm thử giao thiếu, giao bù](../../tests/integration/wholesale-recovery.test.mjs).
+
 ## Mục đích và cách sử dụng
 
 - Khách mở phần hàng đã giao trong chi tiết đơn trước hạn kiểm nhận 48 giờ, chọn lý do và yêu cầu xử lý, viết mô tả và tải 1–6 ảnh. Có thể mở lại bản nháp sau lần tải ảnh bị gián đoạn. Đơn đã kiểm nhận không mở được khiếu nại mới.
@@ -18,7 +24,7 @@ Khi [hồ sơ sỉ được quyết toán](../../apps/api/src/modules/disputes/d
 
 ### Hạn giao bù
 
-Quyết toán phán quyết giao bù đặt `replacementDueAt` = 48 giờ sau đó; hạn hiện ở hồ sơ, danh sách khiếu nại và thẻ chuyến giao bù. Chuyến giao bù giao hỏng thì về chờ để giao lại trong hạn. Quá hạn mà chuyến chưa bàn giao, tác vụ nền hủy chuyến, mở lại hồ sơ `closed → under_mediation`, xóa phán quyết, đóng băng ký quỹ lại (khóa sổ `freeze:<id>:2`, khi quyết toán `unfreeze:<id>:2`) và báo khách, vườn, điều phối. Hồ sơ mở lại chỉ còn hoàn tiền hoặc bác; chọn giao bù trả `409 REPLACEMENT_NOT_ALLOWED` và giao diện ẩn lựa chọn này. Giao diện chỉ hiện “Hạn giao bù” khi hạn còn ở phía trước: quá hạn mà chưa giao thì hồ sơ đã mở lại, nên hạn đã qua nghĩa là giao xong.
+Quyết toán phán quyết giao bù đặt `replacementDueAt` = 48 giờ sau đó; hạn hiện ở hồ sơ, danh sách khiếu nại và thẻ chuyến giao bù. Chuyến giao bù giao hỏng thì về chờ để giao lại trong hạn. Quá hạn mà chuyến chưa bàn giao, tác vụ nền hủy chuyến, mở lại hồ sơ `closed → under_mediation`, xóa phán quyết, đóng băng ký quỹ lại (khóa sổ `freeze:<id>:2`, khi quyết toán `unfreeze:<id>:2`) và báo khách, vườn, điều phối. Hồ sơ mở lại chỉ còn hoàn tiền hoặc bác; chọn giao bù trả `409 REPLACEMENT_NOT_ALLOWED` và giao diện ẩn lựa chọn này. Khi chuyến còn mở, bên giao cần xem hạn trên chính chuyến. Từ thời điểm hết hạn, [kiểm tra điều kiện giao](../../apps/api/src/modules/orders/delivery-readiness.ts) chặn xuất và xác nhận bàn giao với `409 REPLACEMENT_EXPIRED`, kể cả trước lượt xử lý nền kế tiếp. Nếu lô gốc bị thu hồi trong thời hạn, cả hai thao tác trả `409 BATCH_REVOKED`. Khôi phục lô không gia hạn phán quyết.
 
 Phần đã [chốt giao thiếu](logistics.md) luôn được hoàn ít nhất tiền của số chưa giao (`shortRefundVnd` trong phản hồi khiếu nại), kể cả khi bác hồ sơ.
 

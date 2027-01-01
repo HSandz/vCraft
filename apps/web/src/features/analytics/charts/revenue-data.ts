@@ -106,7 +106,7 @@ export function revenueSeries(
       tick: grain === 'month' ? `${Number(key.slice(5, 7))}/${key.slice(2, 4)}` : shortDay(first),
       name:
         grain === 'month'
-          ? `Tháng ${Number(key.slice(5, 7))}/${key.slice(0, 4)}`
+          ? `Tháng ${Number(key.slice(5, 7))}/${key.slice(0, 4)}${last === days.at(-1) ? ` · đến ${shortDay(last)}` : ''}`
           : grain === 'week' && first !== last
             ? `${date(first)} đến ${date(last)}`
             : date(first),

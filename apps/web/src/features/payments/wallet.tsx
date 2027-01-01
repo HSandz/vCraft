@@ -63,6 +63,12 @@ const movementColumns: Column<Movement>[] = [
       return (
         <span className={styles.entryCell}>
           <span className={styles.entryTitle}>{movementLabels[row.kind]}</span>
+          {row.kind === 'cod_cash' && (
+            <span className={styles.entrySub}>
+              Vườn đã nhận tiền mặt. Ví trừ khoản này để tránh trả hai lần, cùng phí sàn và tiền
+              hoàn nếu có.
+            </span>
+          )}
           {(channel || linkText) && (
             <span className={styles.entrySub}>
               {channel && row.code && <span>{channel}</span>}

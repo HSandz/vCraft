@@ -110,6 +110,7 @@ export interface HomeExperienceSummary {
 }
 
 export interface HomeMomentSummary {
+  doneOn: string;
   id: string;
   caption: string;
   stage: string;
@@ -135,7 +136,8 @@ export interface Home {
     harvested: number;
     openFarms?: number;
   };
-  seasonCalendar: { slug: string; name: string; months: number[] }[];
+  seasonAsOf?: string;
+  seasonCalendar: { slug: string; name: string; months: number[]; openLotMonths?: number[] }[];
   stats: { artisans: number; products: number; batches: number };
   categories: Category[];
   seasonal: { month: number; inSeason: boolean; products: Product[] };

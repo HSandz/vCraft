@@ -8,6 +8,12 @@ export const deliverShipment = (shipmentId: string, body: Record<string, unknown
 export const createShipment = (allocationId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/allocations/${allocationId}/shipments`, json('POST', body));
 
+export const reconcileShipment = (
+  id: string,
+  items: { refId: string; quantity: number }[],
+  reason: string,
+) => apiFetch(`/api/admin/shipments/${id}/reconcile-items`, json('POST', { items, reason }));
+
 /** Điều phối viên gộp nhiều phần việc của một đơn vào một chuyến xe lạnh. */
 export const createManifest = (orderId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/orders/${orderId}/manifests`, json('POST', body));

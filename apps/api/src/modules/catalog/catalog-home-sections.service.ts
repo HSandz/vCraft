@@ -16,7 +16,7 @@ import { Batch, Milestone } from '../traceability/traceability.entities.js';
 import { TourExperience, TourSlot } from '../tourism/tourism.entities.js';
 
 import { Review } from '../reviews/review.entities.js';
-import { normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
+import { fitsVisit, normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
 import { Product } from './catalog.entities.js';
 
 import { PUBLIC_BATCH_STATUSES, visibleProductsQuery } from './catalog-queries.js';
@@ -89,7 +89,13 @@ export class CatalogHomeSectionsService {
     for (const slot of rawSlots) {
       if (nextSlotByExp.has(slot.experienceId)) continue;
       const visitDate = normalizeVisitDate(slot.visitDate);
-      if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
+      const experience = rows.find((row) => row.id === slot.experienceId);
+      if (
+        !experience ||
+        !fitsVisit(slot, experience.durationMinutes) ||
+        vnSlotTimestamp(visitDate, slot.startTime) <= now
+      )
+        continue;
       nextSlotByExp.set(slot.experienceId, {
         visitDate,
         startTime: slot.startTime,
@@ -124,18 +130,21 @@ export class CatalogHomeSectionsService {
       .andWhere("pr.status = 'visible'")
       .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true })
-      .andWhere('b.startDate <= :today', { today })
+      .andWhere('b.startDate <= :today AND m.doneOn <= :today AND pr.artisanId = b.artisanId', {
+        today,
+      })
       .select([
         'm.id AS id',
         'm.stage AS stage',
-        'm.doneOn AS "doneOn"',
+        'CAST(m.doneOn AS VARCHAR) AS "doneOn"',
         'b.code AS "batchCode"',
         'ap.name AS "artisanName"',
         'ap.slug AS "artisanSlug"',
       ])
       .orderBy('m.doneOn', 'DESC')
       .addOrderBy('m.createdAt', 'DESC')
-      .take(40)
+      .addOrderBy('m.id', 'DESC')
+      .limit(40)
       .getRawMany<{
         id: string;
         stage: string;
@@ -152,6 +161,7 @@ export class CatalogHomeSectionsService {
     const picked: {
       id: string;
       caption: string;
+      doneOn: string;
       stage: string;
       batchCode: string;
       artisanName: string;
@@ -172,6 +182,7 @@ export class CatalogHomeSectionsService {
         id: img.id,
         caption: `${m.stage} · ${m.artisanName}`,
         stage: m.stage,
+        doneOn: m.doneOn,
         batchCode: m.batchCode,
         artisanName: m.artisanName,
         artisanSlug: m.artisanSlug,
@@ -202,8 +213,9 @@ export class CatalogHomeSectionsService {
         'ba.fullName AS "buyerName"',
       ])
       .orderBy('r.createdAt', 'DESC')
+      .addOrderBy('r.id', 'DESC')
       // `take` không giới hạn truy vấn thô (getRawMany); phải dùng `limit`.
-      .limit(3)
+      .limit(24)
       .getRawMany<{
         id: string;
         overallRating: number | string;
@@ -213,7 +225,33 @@ export class CatalogHomeSectionsService {
         artisanName: string;
         buyerName: string;
       }>();
-    return rows.map((r) => ({
+    // Ưu tiên chọn đa dạng người mua và nhà vườn lên trước để băng nhận xét trang chủ không lặp cùng một tên cạnh nhau.
+    const picked: typeof rows = [];
+    const seenBuyers = new Set<string>();
+    const seenFarms = new Set<string>();
+    const rest: typeof rows = [];
+    for (const row of rows) {
+      if (!seenBuyers.has(row.buyerName) && !seenFarms.has(row.artisanSlug)) {
+        picked.push(row);
+        seenBuyers.add(row.buyerName);
+        seenFarms.add(row.artisanSlug);
+      } else {
+        rest.push(row);
+      }
+      if (picked.length >= 12) break;
+    }
+    for (const row of rest) {
+      if (picked.length >= 12) break;
+      if (!seenBuyers.has(row.buyerName)) {
+        picked.push(row);
+        seenBuyers.add(row.buyerName);
+      }
+    }
+    for (const row of rest) {
+      if (picked.length >= 12) break;
+      if (!picked.includes(row)) picked.push(row);
+    }
+    return picked.map((r) => ({
       id: r.id,
       overallRating: Number(r.overallRating),
       comment: r.comment,

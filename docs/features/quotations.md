@@ -4,6 +4,14 @@
 
 **Backend và màn hình yêu cầu/chào giá cho ba vai trò đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Bao gồm nháp, gửi chung/chỉ định, chào giá kín, điều phối, sáu trạng thái và kiểm soát đồng thời.
 
+## Soát nhu cầu, nguồn và phương án trước khi chốt
+
+Khi đặt từ sản phẩm, [biểu mẫu yêu cầu](../../apps/web/src/features/quotations/draft.tsx) giữ quy cách tham chiếu. Nếu tháng cần giao nằm ngoài các tháng thường có hoa của sản phẩm, khách thấy lời nhắc để hỏi lại vườn. Khách vẫn gửi được nhu cầu tương lai. Mùa hoa không xác nhận tồn hay hứa ngày thu. [Chi tiết yêu cầu của khách](../../apps/api/src/modules/quotations/request-query.service.ts) trả các tháng tại `referenceProduct.seasonMonths` để giữ lời nhắc khi mở lại bản nháp. Lời mời của vườn chỉ dùng số cành mỗi bó cho quy đổi, không tiết lộ tên hay trạng thái sản phẩm tham chiếu.
+
+Ở phía vườn, tìm lô theo loại và đơn vị của từng dòng. [Dịch vụ chào giá](../../apps/api/src/modules/quotations/bidding.service.ts) và [quy tắc dòng hàng](../../apps/api/src/modules/quotations/rfq-lines.ts) kiểm tra lô thuộc đúng vườn, còn nhận đơn và phù hợp hạn giao. Một sản phẩm tham khảo từ vườn khác không ràng buộc cùng mã nội bộ giữa hai vườn. Lô chào đích danh được ghi vào hợp đồng khi khách chấp nhận. Khi gửi yêu cầu nhiều loại hoa, [dịch vụ soạn yêu cầu](../../apps/api/src/modules/quotations/request-drafting.service.ts) gom danh sách vườn được mời bằng một truy vấn `IN` kết hợp `DISTINCT` để không tạo lời mời trùng cho cùng nhà vườn.
+
+Khách tự chia xem trước từng hộ, số chọn theo đơn vị, hạn giao và tiền. Quay lại sửa giữ các ô đã điền. Nếu thiếu phải xác nhận phần thiếu. Bước xem lại chưa tạo đơn. [Dịch vụ tự chia](../../apps/api/src/modules/orders/self-split.service.ts) đối chiếu phiên bản, hạn hiệu lực và số lượng từng dòng với chào giá lúc chốt, trong giao dịch của yêu cầu. Có thể thử chỉnh lại lựa chọn và chốt thiếu trong [luồng trình duyệt](../../tests/e2e/commercial-phase3.spec.ts), rồi kiểm tra nguồn đã giữ ở [chi tiết phần việc](orders.md).
+
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
 Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đã có (kể cả `{}`). `PUT …/:id` chỉ cập nhật trường được gửi; `null` xóa giá trị, bỏ qua trường giữ nguyên. `POST …/:id/send` kiểm tra đầy đủ bằng DTO, quan hệ và thời hạn trước khi chốt lời mời. Thiếu dữ liệu trả 422 theo trường, vẫn giữ nháp và không tạo lời mời. Nhà vườn được mời nộp chào giá qua API; lần sửa/nộp lại phải gửi `version` hiện tại, thiếu hoặc cũ trả `409 BID_CHANGED`. Chấp nhận được mô tả tại [orders](orders.md).

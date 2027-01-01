@@ -153,6 +153,7 @@ export class CatalogPublicService {
       });
     }
     if (query.inStockOnly) {
+      qb.setParameter('stockToday', vnDate(this.clock.now()));
       qb.andWhere((outer) => {
         const variantStock = outer
           .subQuery()
@@ -168,7 +169,9 @@ export class CatalogPublicService {
           .from(Batch, 'b_stock')
           .where('b_stock.productId = p.id')
           .andWhere('b_stock.artisanId = ap.id')
-          .andWhere("b_stock.status = 'published'")
+          .andWhere(
+            "b_stock.status = 'published' AND (b_stock.saleEndsOn IS NULL OR b_stock.saleEndsOn >= :stockToday)",
+          )
           .andWhere(
             `(COALESCE(b_stock.harvestedQty, b_stock.expectedQty) IS NULL
               OR COALESCE(b_stock.harvestedQty, b_stock.expectedQty) - b_stock.reservedQty > 0)`,

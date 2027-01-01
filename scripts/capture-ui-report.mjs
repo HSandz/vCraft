@@ -319,7 +319,18 @@ async function resolveSampleData(baseUrl) {
     orderList[0]?.id ||
     null;
 
-  const retailList = buyerRetail.body?.items ?? [];
+  const retailList = [...(buyerRetail.body?.items ?? [])];
+  // Tình huống hộp mẫu và đã hoàn có thể nằm xa hơn trang đầu sau khi seed 13 tháng.
+  for (let page = 2; retailList.length < buyerRetail.body?.total; page += 1) {
+    if (
+      retailList.some((o) => o.isSampleOrder && o.status === 'completed') &&
+      retailList.some((o) => o.status === 'refunded')
+    )
+      break;
+    const next = await buyer.get(`/api/retail-orders?page=${page}`);
+    if (!next.body?.items?.length || next.body.page !== page) break;
+    retailList.push(...next.body.items);
+  }
   const sampleRetailOrderId =
     retailList.find((o) => o.isSampleOrder && o.status === 'completed')?.id ||
     retailList[0]?.id ||
@@ -396,10 +407,18 @@ async function resolveSampleData(baseUrl) {
   const sampleInvitationId = farmInvList[0]?.id || null;
 
   const farmOrderList = farmOrders.body?.items ?? [];
-  const sampleFarmOrderId = farmOrderList[0]?.id || null;
+  const sampleFarmOrderId =
+    farmOrderList.find((order) => order.workStatus === 'in_production')?.id ||
+    farmOrderList.find((order) => order.workStatus === 'packed')?.id ||
+    farmOrderList[0]?.id ||
+    null;
 
   const farmRetailList = farmRetail.body?.items ?? [];
-  const sampleFarmRetailId = farmRetailList[0]?.id || null;
+  const sampleFarmRetailId =
+    farmRetailList.find((order) => ['confirmed', 'preparing', 'in_transit'].includes(order.status))
+      ?.id ||
+    farmRetailList[0]?.id ||
+    null;
 
   const farmDisputeList = Array.isArray(farmDisputes.body)
     ? farmDisputes.body
@@ -1361,6 +1380,16 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
   }
   await page.goto(`${baseUrl}${screen.path}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
   await waitForPageSettle(page);
+  if (screen.id === 'farm-order-detail') {
+    const sources = page
+      .locator('details:not([open]) > summary')
+      .filter({ hasText: /Liên kết lô hoa|Chọn nguồn theo dòng hoa/ })
+      .first();
+    if (await sources.isVisible()) {
+      await sources.click();
+      await waitForPageSettle(page);
+    }
+  }
   // Trang có thể dựng lại thẻ ảnh tải lười ngay sau bước chuẩn bị: còn ảnh chưa tải thì chuẩn bị lại.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const unloaded = await page.evaluate(() =>

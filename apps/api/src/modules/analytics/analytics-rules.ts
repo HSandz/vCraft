@@ -21,12 +21,13 @@ export function periodWindow(
   const year = vnNow.getUTCFullYear();
   const month = vnNow.getUTCMonth();
   const day = vnNow.getUTCDate();
-  const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : 365;
+  const count = period === '7d' ? 7 : period === '30d' ? 30 : 90;
+  // Mốc đầu theo lịch Việt Nam. Cột cuối chỉ tính đến hết ngày đang xem.
   const startUtcMs =
-    period === '12m'
-      ? Date.UTC(year - 1, month, day, 0, 0, 0, 0) - VN_TZ_OFFSET_MS
-      : Date.UTC(year, month, day - (days - 1), 0, 0, 0, 0) - VN_TZ_OFFSET_MS;
-  const endUtcMs = Date.UTC(year, month, day + 1, 0, 0, 0, 0) - VN_TZ_OFFSET_MS - 1;
+    (period === '12m' ? Date.UTC(year, month - 11, 1) : Date.UTC(year, month, day - (count - 1))) -
+    VN_TZ_OFFSET_MS;
+  const endUtcMs = Date.UTC(year, month, day + 1) - VN_TZ_OFFSET_MS - 1;
+  const days = (endUtcMs + 1 - startUtcMs) / 86_400_000;
   return {
     period,
     from: new Date(startUtcMs),
@@ -35,8 +36,15 @@ export function periodWindow(
   };
 }
 
-/** Cửa sổ cùng độ dài, kết thúc ngay trước `from` 1 ms nên không chồng lấn và không hở biên. */
-export function previousWindow(window: { from: Date; to: Date }): { from: Date; to: Date } {
+/** Kỳ liền trước gồm cùng số ngày hoặc 12 tháng lịch trọn vẹn ngay trước tháng đầu tiên. */
+export function previousWindow(window: { from: Date; to: Date; period?: AnalyticsPeriod }): {
+  from: Date;
+  to: Date;
+} {
+  if (window.period === '12m') {
+    const to = new Date(window.from.getTime() - 1);
+    return { from: periodWindow('12m', to).from, to };
+  }
   const length = window.to.getTime() - window.from.getTime() + 1;
   return {
     from: new Date(window.from.getTime() - length),

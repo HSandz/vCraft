@@ -32,7 +32,7 @@ import { Allocation, Order } from '../orders/order.entities.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
-import { shortRefundVnd } from '../orders/short-delivery.js';
+import { deliveryRefund } from '../orders/short-delivery.js';
 import { sweepEach } from '../../common/sweep.js';
 
 export const BUYER_EVIDENCE = 'dispute-buyer';
@@ -77,7 +77,7 @@ interface View extends Dispute {
   farmName: string;
   subtotalVnd: string;
   /** Tiền của số chưa giao (phần chốt giao thiếu), được hoàn dù phán quyết thấp hơn. */
-  shortRefundVnd: string;
+  shortRefundVnd: string | null;
 }
 
 /**
@@ -105,6 +105,8 @@ async function loadViews(
     .addSelect('a.valuationVnd', 'valuationVnd')
     .addSelect('a.quantity', 'quantity')
     .addSelect('a.unitPrice', 'unitPrice')
+    .addSelect('a.contractSnapshot', 'contractSnapshot')
+    .addSelect('a.deliveredItems', 'deliveredItems')
     .addSelect('a.deliveredQty', 'deliveredQty');
   filter(query);
   if (limit) query.orderBy('d.createdAt', 'DESC').limit(limit);
@@ -126,7 +128,13 @@ async function loadViews(
       replacementStatus: row.replacementStatus as Shipment['status'] | null,
       farmName: row.farmName as string,
       subtotalVnd: subtotal.toString(),
-      shortRefundVnd: shortRefundVnd(subtotal, Number(row.quantity), deliveredQty).toString(),
+      shortRefundVnd:
+        deliveryRefund(subtotal, {
+          quantity: Number(row.quantity),
+          deliveredQty,
+          contractSnapshot: row.contractSnapshot as Allocation['contractSnapshot'],
+          deliveredItems: row.deliveredItems as Allocation['deliveredItems'],
+        })?.toString() ?? null,
     } as unknown as View;
   });
 }
@@ -379,7 +387,7 @@ export class DisputesService {
         {
           type: 'dispute.opened',
           title: 'Khách mua vừa gửi khiếu nại, hãy phản hồi trong 24 giờ',
-          link: '/quan-ly/khieu-nai',
+          link: `/quan-ly/khieu-nai/${id}`,
         },
       );
       return this.viewOne(manager, id);
@@ -431,6 +439,15 @@ export class DisputesService {
     });
   }
 
+  /** Thiếu chi tiết của lần giao cũ thì không suy ra tiền hay số hàng để ra quyết định. */
+  private assertReconciled(claim: View) {
+    if (claim.shortRefundVnd === null)
+      throw conflict(
+        'Cần đối chiếu chứng từ từng dòng của phần giao thiếu trước khi xử lý quyết định.',
+        'DELIVERY_ITEMS_REQUIRED',
+      );
+  }
+
   private async verdict(
     manager: EntityManager,
     claim: View,
@@ -439,6 +456,7 @@ export class DisputesService {
     amount: string | undefined,
     note: string,
   ) {
+    this.assertReconciled(claim);
     if (verdict === 'replacement' && claim.replacementDueAt)
       throw conflict(
         'Lần giao bù trước đã quá hạn. Chỉ còn hoàn tiền hoặc bác khiếu nại.',
@@ -507,6 +525,7 @@ export class DisputesService {
   ) {
     if (claim.status !== 'resolved' || part.status !== 'disputed')
       throw conflict('Khiếu nại chưa có quyết định đủ điều kiện xử lý.');
+    this.assertReconciled(claim);
     const round = claim.replacementDueAt ? 2 : 1;
     await this.payments.escrow.unfreeze(manager, part, claim.id, user.id, round);
     let replacementDueAt: Date | undefined;

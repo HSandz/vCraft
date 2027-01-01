@@ -138,6 +138,36 @@ describe('messaging/model', () => {
     expect(threadMatchesFilter(baseThread, 'vườn không tồn tại')).toBe(false);
   });
 
+  it('lọc tin chưa đọc độc lập với khiếu nại còn mở và kết hợp được với tìm kiếm', () => {
+    const current: Thread = { ...baseThread, disputeStatus: 'awaiting_vendor_response', unread: 2 };
+    expect(threadMatchesFilter(current, '', 'chua-doc')).toBe(true);
+    expect(threadMatchesFilter({ ...current, unread: 0 }, '', 'chua-doc')).toBe(false);
+    expect(threadMatchesFilter(current, 'cho vuon', 'tranh-chap')).toBe(true);
+    expect(threadMatchesFilter(current, 'khong khop', 'tranh-chap')).toBe(false);
+    expect(threadMatchesFilter({ ...current, disputeStatus: 'closed' }, '', 'tranh-chap')).toBe(
+      false,
+    );
+    expect(threadMatchesFilter({ ...current, contextType: 'order_thread' }, '', 'tranh-chap')).toBe(
+      false,
+    );
+    expect(
+      threadSourceLink(
+        { ...current, retailDispute: true },
+        {
+          id: 'staff',
+          role: 'member',
+          farm: {
+            id: 'farm-1',
+            name: current.farmName,
+            slug: 'hoa',
+            status: 'active',
+            isOwner: false,
+          },
+        },
+      )?.to,
+    ).toBe('/quan-ly/khieu-nai/ban-le/' + current.contextId);
+  });
+
   it('INB-02: chỉ dùng mã hồ sơ thật và chỉ hiện liên kết hồ sơ khi đủ quyền', () => {
     expect(shortContextCode(baseThread)).toBe('YC-2624');
     expect(

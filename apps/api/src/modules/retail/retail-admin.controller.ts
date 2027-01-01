@@ -7,7 +7,7 @@ import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import { RetailAdminService } from './retail-admin.service.js';
-import { RetailReasonDto } from './retail.dto.js';
+import { RetailReasonDto, RetailVersionDto } from './retail.dto.js';
 import { RETAIL_ORDER_STATUSES, type RetailOrderStatus } from './retail.entities.js';
 import { RetailService } from './retail.service.js';
 
@@ -15,6 +15,10 @@ class AdminRetailOrderQuery {
   @IsOptional()
   @IsIn(RETAIL_ORDER_STATUSES)
   status?: RetailOrderStatus;
+
+  @IsOptional()
+  @IsIn(['missing', 'overdue', 'suspended', 'revoked'])
+  issue?: 'missing' | 'overdue' | 'suspended' | 'revoked';
 
   @IsOptional()
   @Trim()
@@ -50,9 +54,22 @@ export class RetailAdminController {
     return this.retail.list(user, {
       status: query.status,
       q: query.q,
+      issue: query.issue,
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
     });
+  }
+
+  @Roles(...COORDINATOR_ROLES)
+  @Idempotent(true)
+  @Post(':id/acknowledge')
+  @HttpCode(200)
+  acknowledge(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailVersionDto,
+  ) {
+    return this.orders.acknowledgeMissing(user, id, dto.version);
   }
 
   @Roles(...COORDINATOR_ROLES)

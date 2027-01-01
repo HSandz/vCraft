@@ -13,7 +13,7 @@ import type { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { lockBatchesOrdered, releaseBatchLinks } from './batch-capacity.js';
-import { shortRefundVnd } from './short-delivery.js';
+import { deliveryRefund } from './short-delivery.js';
 import { allocationSubtotal } from '../payments/money.js';
 import { sweepEach } from '../../common/sweep.js';
 import { Dispute } from '../disputes/dispute.entities.js';
@@ -76,7 +76,12 @@ export class FulfillmentService {
     actorId: string | null,
   ) {
     // Phần chốt giao thiếu luôn được hoàn tiền của số chưa giao, kể cả khi phán quyết thấp hơn.
-    const short = shortRefundVnd(allocationSubtotal(part), part.quantity, part.deliveredQty);
+    const short = deliveryRefund(allocationSubtotal(part), part);
+    if (short === null)
+      throw conflict(
+        'Cần BQL đối chiếu từng dòng giao thiếu trước khi quyết toán.',
+        'DELIVERY_ITEMS_REQUIRED',
+      );
     await this.payments.escrow.release(
       manager,
       order,

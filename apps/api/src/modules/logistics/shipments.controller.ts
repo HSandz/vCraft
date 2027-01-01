@@ -5,6 +5,7 @@ import {
   Header,
   HttpCode,
   Param,
+  Query,
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
@@ -12,6 +13,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
+  IsArray,
+  IsBoolean,
+  ValidateNested,
   IsIn,
   IsInt,
   IsOptional,
@@ -23,7 +27,8 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { Trim } from '../../common/dto.js';
+import { Type } from 'class-transformer';
+import { IsDay, Trim } from '../../common/dto.js';
 import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
 import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -38,11 +43,49 @@ import {
   type TimeSlot,
 } from './shipments.service.js';
 
+class TripFilter {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000) historyPage?: number;
+  @IsOptional() @IsUUID() tripId?: string;
+  @IsOptional() @IsUUID() manifestCode?: string;
+  @IsOptional() @IsUUID() assignedTo?: string;
+  @IsOptional() @IsDay() scheduledOn?: string;
+  @IsOptional() @IsIn(['planned', 'in_transit', 'delivered', 'cancelled']) status?: string;
+}
+
+class DeliveryItemDto {
+  @IsUUID() refId!: string;
+  @IsInt() @Min(1) @Max(1_000_000) quantity!: number;
+}
+
 class SlotDto {
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(300)
+  agreedAddress?: string;
+  @IsOptional() @IsDay() scheduledOn?: string;
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(5)
+  @MaxLength(300)
+  changeNote?: string;
   @IsIn(DELIVERY_SLOTS)
   timeSlot!: TimeSlot;
 }
 class ShipmentDto extends SlotDto {
+  @IsOptional()
+  @IsBoolean()
+  packBeforePlanning?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryItemDto)
+  items?: DeliveryItemDto[];
   @IsIn(DELIVERY_MODES)
   mode!: Mode;
 
@@ -90,6 +133,15 @@ class ReasonDto {
   reason!: string;
 }
 
+class ReconcileItemsDto extends ReasonDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryItemDto)
+  items!: DeliveryItemDto[];
+}
+
 @Controller()
 export class ShipmentsController {
   constructor(
@@ -107,8 +159,9 @@ export class ShipmentsController {
   @Get('my/shipments')
   @Roles('shipper', ...COORDINATOR_ROLES)
   @FarmAccess()
-  list(@CurrentUser() user: AuthUser) {
-    return this.shipments.list(user);
+  async list(@CurrentUser() user: AuthUser, @Query() filter: TripFilter) {
+    const feed = await this.shipments.feed(user, undefined, filter);
+    return filter.historyPage ? feed : feed.items;
   }
 
   @Get('admin/shippers')
@@ -133,7 +186,15 @@ export class ShipmentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ShipmentDto,
   ) {
-    return this.shipments.plan(user, id, dto.mode, dto.timeSlot, dto.plannedQty, dto.shipperId);
+    return this.shipments.plan(
+      user,
+      id,
+      dto.mode,
+      dto.timeSlot,
+      dto.plannedQty,
+      dto.shipperId,
+      dto,
+    );
   }
 
   @Post('orders/:id/manifests')
@@ -144,7 +205,7 @@ export class ShipmentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ManifestDto,
   ) {
-    return this.shipments.manifest(user, id, dto.allocationIds, dto.timeSlot, dto.shipperId);
+    return this.shipments.manifest(user, id, dto.allocationIds, dto.timeSlot, dto.shipperId, dto);
   }
 
   @Post('shipments/:id/dispatch')
@@ -193,6 +254,18 @@ export class ShipmentsController {
     @Body() dto: ReasonDto,
   ) {
     return this.shipments.cancel(user, id, dto.reason);
+  }
+
+  @Post('admin/shipments/:id/reconcile-items')
+  @Roles(...COORDINATOR_ROLES)
+  @Idempotent(true)
+  @HttpCode(200)
+  reconcileItems(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReconcileItemsDto,
+  ) {
+    return this.shipments.reconcileItems(user, id, dto.items, dto.reason);
   }
 
   @Post('admin/allocations/:id/close-short')
