@@ -38,7 +38,7 @@ Mỗi thư mục `src/features/` tách `api.ts`, trang, CSS Modules và validati
 
 [scripts/build.mjs](scripts/build.mjs) đặt `NODE_ENV=production` trước khi Vite đọc cấu hình để `.env` chung của API không đưa runtime React phát triển vào bundle. Không đổi cấu hình backend.
 
-Token nhận diện trong [style.css](src/style.css), kế hoạch/tự rà trong [kiến trúc](../../docs/architecture.md#nhận-diện-frontend-vbloom). Be Vietnam Pro có đủ dấu Việt được tự host WOFF2, kèm SIL OFL. Leaflet chỉ tải tại route bản đồ; dùng divIcon nên không cần ảnh icon mặc định. Ảnh danh sách/lưới/popup là thumb tải trễ; large dành cho chi tiết/ảnh đang chọn. Nội dung tin dùng text node React, popup dùng textContent. Trang `/nguon-anh` ghi rõ 128 ảnh AI Sunburst/CC0 cùng nguồn Wikimedia; demo đầy đủ và lệnh nạp bổ sung ở [development](../../docs/development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Token nhận diện trong [style.css](src/style.css), kế hoạch/tự rà trong [kiến trúc](../../docs/architecture.md#nhận-diện-frontend-vbloom). Phudu (tiêu đề) và Momo Trust Sans (phần chữ còn lại) có đủ dấu Việt, tự host WOFF2, kèm SIL OFL; CSS dùng qua biến `--font-heading` và `--font-body`. Leaflet chỉ tải tại route bản đồ; dùng divIcon nên không cần ảnh icon mặc định. Ảnh danh sách/lưới/popup là thumb tải trễ; large dành cho chi tiết/ảnh đang chọn. Nội dung tin dùng text node React, popup dùng textContent. Trang `/nguon-anh` ghi rõ 128 ảnh AI Sunburst/CC0 cùng nguồn Wikimedia; demo đầy đủ và lệnh nạp bổ sung ở [development](../../docs/development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 ## Giới hạn
 

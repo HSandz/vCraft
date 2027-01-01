@@ -104,13 +104,13 @@ Lighthouse accessibility đạt 100 trên trang chủ và danh mục trong lần
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Trang chủ, lịch mùa, danh mục, chi tiết và màn hình quản lý dùng cùng nhận diện đã duyệt ở [brief](../frontend-redesign.md) và TK-36…TK-39.
+Trang dùng token sương/đêm, phông Phudu và Momo Trust Sans tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Trang chủ, lịch mùa, danh mục, chi tiết và màn hình quản lý dùng cùng nhận diện đã duyệt ở [brief](../frontend-redesign.md) và TK-36…TK-39.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
 ### Ảnh và tên lứa thiết kế lại (lát 2, 17/11/2026)
 
-Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy tháng của lô cũ nếu có; slug/sản phẩm/lô/QR không đổi. Mô tả sản phẩm giải thích quy cách và cách chốt qua chào giá. Ảnh nhận diện/tĩnh vật là tài sản web qua [BrandImage](../../apps/web/src/components/brand-image.tsx); ảnh nghiệp vụ vẫn qua media API. Công cụ xuất dùng slug phân loại API, không dùng khóa nội bộ của kế hoạch. `/nguon-anh` tách nhóm nhận diện/tĩnh vật và bộ seed, giữ kích thước/ID/CC0, model Sunburst 2.6 cùng giấy phép Wikimedia và Fraunces. Bố cục danh mục và chi tiết được cập nhật ở lát 4.
+Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy tháng của lô cũ nếu có; slug/sản phẩm/lô/QR không đổi. Mô tả sản phẩm giải thích quy cách và cách chốt qua chào giá. Ảnh nhận diện/tĩnh vật là tài sản web qua [BrandImage](../../apps/web/src/components/brand-image.tsx); ảnh nghiệp vụ vẫn qua media API. Công cụ xuất dùng slug phân loại API, không dùng khóa nội bộ của kế hoạch. `/nguon-anh` tách nhóm nhận diện/tĩnh vật và bộ seed, giữ kích thước/ID/CC0, model Sunburst 2.6 cùng giấy phép Wikimedia và phông chữ. Bố cục danh mục và chi tiết được cập nhật ở lát 4.
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
 

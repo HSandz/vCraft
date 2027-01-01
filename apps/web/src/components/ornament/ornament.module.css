@@ -100,7 +100,7 @@
   border: 1px solid var(--son);
   outline: 1px solid var(--son-ink);
   outline-offset: -4px;
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-body);
   font-weight: 600;
   line-height: 1.15;
   flex: none;

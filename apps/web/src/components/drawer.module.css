@@ -71,7 +71,7 @@
 .header h2 {
   margin: 0;
   font-size: var(--h3);
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
 }
 

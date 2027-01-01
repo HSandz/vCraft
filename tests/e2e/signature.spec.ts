@@ -1,6 +1,14 @@
 import { test } from './fixtures';
 import { expect, type APIRequestContext } from '@playwright/test';
 
+// Mỗi họ phông chia hai tệp (Latin và dấu tiếng Việt); mọi trang đều cần đủ bốn tệp.
+const criticalFontFiles = [
+  'MomoTrustSans-Latin',
+  'MomoTrustSans-Vietnamese',
+  'Phudu-Latin',
+  'Phudu-Vietnamese',
+];
+
 async function signatureBatch(request: APIRequestContext) {
   const catalogue = await (await request.get('/api/products?artisan=vuon-cuc-ong-lam')).json();
   for (const { slug } of catalogue.items) {
@@ -47,9 +55,9 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(heroPreloads).toHaveCount(2);
   await expect(heroPreloads.first()).toHaveAttribute('imagesizes', '100vw');
   const criticalFonts = page.locator('head link[rel="preload"][as="font"][crossorigin]');
-  await expect(criticalFonts).toHaveCount(2);
-  await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
-  await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
+  await expect(criticalFonts).toHaveCount(4);
+  for (const file of criticalFontFiles)
+    await expect(criticalFonts.and(page.locator(`[href*="${file}"]`))).toHaveCount(1);
   expect(
     await hero.evaluate(
       (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
@@ -68,9 +76,9 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
     page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) }),
   ).toContainText(/Lứa tháng\s+\d{1,2}\/\d{4}/);
   await expect(page.getByText('Quy cách', { exact: true })).toBeVisible();
-  await expect(criticalFonts).toHaveCount(2);
-  await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
-  await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
+  await expect(criticalFonts).toHaveCount(4);
+  for (const file of criticalFontFiles)
+    await expect(criticalFonts.and(page.locator(`[href*="${file}"]`))).toHaveCount(1);
   await expect(page.locator('ol > li')).toHaveCount(trace.milestones.length);
   const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
   const last = ruler.getByRole('link').last();

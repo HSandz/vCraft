@@ -25,10 +25,7 @@
 }
 .masthead h1 {
   margin: clamp(1rem, 2vw, 1.6rem) 0 0.4rem;
-  font:
-    600 clamp(2.45rem, 5vw, 4.5rem) / 1.08 Fraunces,
-    serif;
-  letter-spacing: -0.045em;
+  font: 600 clamp(2.45rem, 5vw, 4.5rem) / 1.12 var(--font-heading);
   color: var(--night);
 }
 .filter {
@@ -87,10 +84,7 @@
   line-height: 1;
 }
 .calendarBadge strong {
-  font:
-    600 clamp(1.8rem, 2.55vw, 2.35rem)/1 Fraunces,
-    serif;
-  letter-spacing: -0.035em;
+  font: 600 clamp(1.8rem, 2.55vw, 2.35rem)/1 var(--font-heading);
 }
 .calendarBadge span {
   text-transform: uppercase;
@@ -150,9 +144,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font:
-    600 1.14rem / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 1.14rem / 1.4 var(--font-body);
   letter-spacing: -0.015em;
   margin: 0;
   padding-bottom: 0.7rem;
@@ -165,9 +157,7 @@
 }
 .related h2,
 .listTitle {
-  font:
-    600 clamp(1.6rem, 2.5vw, 2rem) / 1.18 Fraunces,
-    serif;
+  font: 600 clamp(1.6rem, 2.5vw, 2rem) / 1.18 var(--font-heading);
   margin: 0 0 1.1rem;
 }
 .stripCard {
@@ -187,9 +177,7 @@
 }
 .stripCard h3 {
   margin: 0;
-  font:
-    600 clamp(0.94rem, 1.28vw, 1.1rem)/1.45 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 clamp(0.94rem, 1.28vw, 1.1rem)/1.45 var(--font-body);
   overflow-wrap: anywhere;
 }
 .stripCard:has(a:focus-visible) {
@@ -249,10 +237,7 @@
   object-fit: cover;
 }
 .leadText h2 {
-  font:
-    600 clamp(1.6rem, 2.8vw, 2.75rem)/1.16 Fraunces,
-    serif;
-  letter-spacing: -0.025em;
+  font: 600 clamp(1.6rem, 2.8vw, 2.75rem)/1.16 var(--font-heading);
   margin: 0.6rem 0 0.8rem;
 }
 .leadExcerpt {
@@ -274,7 +259,7 @@
   outline: none;
 }
 .listTitle span {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   color: var(--muted);
 }
@@ -332,9 +317,7 @@
 }
 .cardBody h3 {
   margin: 0.55rem 0 0;
-  font:
-    600 clamp(1.1rem, 1.7vw, 1.35rem)/1.38 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 clamp(1.1rem, 1.7vw, 1.35rem)/1.38 var(--font-body);
 }
 .cardExcerpt {
   display: -webkit-box;
@@ -363,8 +346,8 @@
   border-radius: var(--radius-card);
 }
 .empty h3 {
-  font-family: Fraunces, serif;
-  font-weight: 400;
+  font-family: var(--font-heading);
+  font-weight: 600;
   font-size: var(--h2);
   margin: 0 0 0.4rem;
 }
@@ -503,10 +486,10 @@
   margin-inline: auto;
 }
 .articleHead h1 {
-  font-family: Fraunces, serif;
-  font-weight: 400;
+  font-family: var(--font-heading);
+  font-weight: 600;
   font-size: var(--h1);
-  line-height: 1.1;
+  line-height: 1.15;
   margin: 0.9rem 0 1rem;
   text-wrap: balance;
 }
@@ -532,7 +515,7 @@
 .noticeBox h2 {
   margin: 0;
   color: var(--muted);
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 500;
 }
@@ -566,8 +549,8 @@
 }
 .body h2,
 .body h3 {
-  font-family: Fraunces, serif;
-  font-weight: 400;
+  font-family: var(--font-heading);
+  font-weight: 600;
   line-height: 1.2;
   scroll-margin-top: var(--header-h, 96px);
 }
@@ -576,7 +559,7 @@
   margin: 2.1em 0 0.55em;
 }
 .body h3 {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: var(--text-lg);
   margin: 1.8em 0 0.5em;
@@ -596,8 +579,8 @@
   margin: 2em 0;
   padding: 0.2em 0 0.2em 1.2em;
   border-left: 4px solid var(--lamp);
-  font-family: Fraunces, serif;
-  font-style: italic;
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: 24px;
   line-height: 1.45;
 }

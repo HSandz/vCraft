@@ -57,6 +57,8 @@ Khách thấy hàng quá hẹn chưa tới thì gửi phản ánh ngay ở phầ
 
 ## Frontend
 
+Số trên ghim và nội dung popup của bản đồ tuyến ([route-map.module.css](../../apps/web/src/features/logistics/route-map.module.css)) dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css).
+
 Trên [màn chuyến giao](../../apps/web/src/features/logistics/pages.tsx), chủ và nhân viên vườn bấm mã đơn của cả chuyến hiện tại lẫn chuyến đã qua để trở về đúng phần việc. Khi có nhiều chuyến, dòng tóm tắt giữ giờ, số lượng và trạng thái. **Mở chuyến** và **Thu gọn** giữ biểu mẫu và ảnh đang chọn khi đối chiếu giữa các chuyến. Với người giao hàng, danh sách và bản đồ luôn cùng hiện từ 1.000 px. Dưới mốc đó chỉ chuyển giữa hai chế độ khi có bản đồ, giữ điểm đã chọn và trả tiêu điểm sau khi quay lại.
 
 - **Lớp dữ liệu và lỗi theo trường:** bàn giao, lập chuyến và bảng kê xe lạnh gọi API qua [logistics/api.ts](../../apps/web/src/features/logistics/api.ts) (`deliverShipment`, `createShipment`, `createManifest`); các ô nhập đều nhận lỗi `422` theo trường theo chuẩn [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).

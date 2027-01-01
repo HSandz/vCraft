@@ -426,17 +426,21 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await confirmAction(admin, 'Khóa tài khoản', (dialog) =>
       dialog.getByLabel('Lý do khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.'),
     );
-    await expect(
-      admin.getByRole('row').or(admin.getByRole('listitem')).filter({ hasText: name }),
-    ).toContainText('Tạm khóa');
+    const accountRow = admin
+      .getByRole('row')
+      .or(admin.getByRole('listitem'))
+      .filter({ hasText: name });
+    await expect(accountRow).toContainText('Tạm khóa');
     await buyer.goto('/yeu-cau-bao-gia');
     await expect(buyer).toHaveURL(/dang-nhap\?tiep-tuc=/);
 
     await accountActions.click();
     await admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }).click();
+    await expect(accountRow).toContainText('Hoạt động');
+    // Menu tự đóng sau khi chọn, nên phải mở lại mới kiểm được thao tác đã đổi về "Khóa tài khoản".
+    await accountActions.click();
     await expect(admin.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toBeVisible();
     // Chưa bật 2FA: giao diện chỉ dẫn thiết lập và máy chủ từ chối (403 TWO_FACTOR_REQUIRED), mật khẩu cũ còn dùng được.
-    await accountActions.click();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
     const resetDialog = admin.getByRole('dialog', { name: /mật khẩu/i });
     await expect(
@@ -461,9 +465,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await admin.goto('/quan-tri/tai-khoan');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
     await expect(admin).toHaveURL(/tim=/);
-    await expect(
-      admin.getByRole('row').or(admin.getByRole('listitem')).filter({ hasText: name }),
-    ).toHaveCount(1);
+    await expect(accountRow).toHaveCount(1);
     await accountActions.click();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
     await resetDialog.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();

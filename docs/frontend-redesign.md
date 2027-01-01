@@ -101,6 +101,8 @@ Bỏ `--soft #EEEAF4` (nền hộp xám tím). Trạng thái “Tạm ngưng” 
 
 ### 4.2 Chữ
 
+> Cặp phông trong mục này đã được thay bằng Phudu và Momo Trust Sans ngày 01/01/2027 ([TK-61](architecture.md#quyết-định-tk-61-cặp-phông-phudu-và-momo-trust-sans-01012027-người-dùng-duyệt)). Cỡ chữ vẫn áp dụng; phông, độ đậm và `line-height` của tiêu đề theo TK-61.
+
 | Vai trò                  | Phông                            | Cỡ (desktop → mobile)                       | Ghi chú                                                  |
 | ------------------------ | -------------------------------- | ------------------------------------------- | -------------------------------------------------------- |
 | Hiển thị (hero)          | Fraunces SOFT 100, opsz 144, 400 | 88 → 44 px, `line-height` 1,02              | Không giãn chữ âm quá −0,02em, vì dấu tiếng Việt cần chỗ |
@@ -315,18 +317,18 @@ Nửa trái là ảnh dọc `brand-hands-kraft` (đôi tay gói hoa) với một
 
 ### 6.11 Khu quản lý (cùng hệ thiết kế, triển khai trong Phase 1–4)
 
-Nhà vườn, khách mua và BQL dùng cùng token nhưng ở chế độ “bàn làm việc”: không hero, h1 Fraunces 36 px, bảng và form trên `--paper`, mật độ cao hơn (khoảng mục 48 px). `LotStamp print` dùng cho tem in, `StatusDot` cho trạng thái báo giá/đơn. Thiết kế chi tiết từng màn hình quản lý nằm trong trang tính năng khi triển khai.
+Nhà vườn, khách mua và BQL dùng cùng token nhưng ở chế độ “bàn làm việc”: không hero, h1 Phudu 36 px, bảng và form trên `--paper`, mật độ cao hơn (khoảng mục 48 px). `LotStamp print` dùng cho tem in, `StatusDot` cho trạng thái báo giá/đơn. Thiết kế chi tiết từng màn hình quản lý nằm trong trang tính năng khi triển khai.
 
 #### Thang chữ khu làm việc
 
 | Phần               | Cỡ và phông                                                 | Nơi định nghĩa                                                                                      |
 | ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Tiêu đề trang (h1) | Fraunces, 32–36 px (`clamp(2rem, 1.7rem + 0.6vw, 2.25rem)`) | `.heading h1` trong [workspace.module.css](../apps/web/src/features/workspace/workspace.module.css) |
-| Tiêu đề mục (h2)   | Be Vietnam Pro 600, 19 px                                   | `.content h2`; trong hộp thoại là 20 px (`.dialog h2`)                                              |
-| Tiêu đề con (h3)   | Be Vietnam Pro 600, 17 px                                   | `.content h3`                                                                                       |
+| Tiêu đề trang (h1) | Phudu, 32–36 px (`clamp(2rem, 1.7rem + 0.6vw, 2.25rem)`)    | `.heading h1` trong [workspace.module.css](../apps/web/src/features/workspace/workspace.module.css) |
+| Tiêu đề mục (h2)   | Momo Trust Sans 600, 19 px                                  | `.content h2`; trong hộp thoại là 20 px (`.dialog h2`)                                              |
+| Tiêu đề con (h3)   | Momo Trust Sans 600, 17 px                                  | `.content h3`                                                                                       |
 | Nhãn thẻ, nhãn cột | 13–14 px, `--muted`                                         | `DataTable`, `PageStatusHeader`                                                                     |
 
-Fraunces chỉ dùng cho tiêu đề trang. Không đặt h2 Fraunces trong khung nội dung. Lưới `.inner` có `grid-template-rows: auto 1fr`, nên thanh bên cao hơn nội dung không tạo khoảng trống dưới tiêu đề.
+Phudu chỉ dùng cho tiêu đề trang. Không đặt h2 Phudu trong khung nội dung. Lưới `.inner` có `grid-template-rows: auto 1fr`, nên thanh bên cao hơn nội dung không tạo khoảng trống dưới tiêu đề.
 
 #### Thành phần dùng chung
 

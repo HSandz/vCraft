@@ -48,7 +48,7 @@ Công cụ kiểm tra repo nằm ở `scripts/tests/`. Chạy riêng bằng `pyt
 
 ## Nền thiết kế lại frontend
 
-Lát 1 giữ bộ 128 ảnh AI và 29 nguồn Wikimedia. Lát 2 nối 47 ảnh Sunburst mới: 8 cảnh nhận diện, 11 đôi tay, 11 tĩnh vật và 17 công đoạn theo loài. Tổng 175 ảnh AI, trong đó 156 dùng cho seed và 19 đóng gói tĩnh cùng web; 29 nguồn Wikimedia vẫn giữ. Bài nguồn ảnh kiểm cả hai nhóm và đủ ID. `public-review.spec.ts` giữ 14 trang ở 360/768/1.280 px và thêm 390/1.440 px (70 ảnh mỗi lượt). Kiểm thêm Fraunces tiếng Việt và menu native bằng bàn phím/Escape/điều hướng trong [foundation.spec.ts](e2e/foundation.spec.ts). Kết quả triển khai ở [development](../docs/development.md).
+Lát 1 giữ bộ 128 ảnh AI và 29 nguồn Wikimedia. Lát 2 nối 47 ảnh Sunburst mới: 8 cảnh nhận diện, 11 đôi tay, 11 tĩnh vật và 17 công đoạn theo loài. Tổng 175 ảnh AI, trong đó 156 dùng cho seed và 19 đóng gói tĩnh cùng web; 29 nguồn Wikimedia vẫn giữ. Bài nguồn ảnh kiểm cả hai nhóm và đủ ID. `public-review.spec.ts` giữ 14 trang ở 360/768/1.280 px và thêm 390/1.440 px (70 ảnh mỗi lượt). Kiểm thêm phông Phudu, Momo Trust Sans tiếng Việt và menu native bằng bàn phím/Escape/điều hướng trong [foundation.spec.ts](e2e/foundation.spec.ts). Kết quả triển khai ở [development](../docs/development.md).
 
 Kiểm thử enrich còn đối chiếu tên theo tháng, mô tả riêng của bảy mốc, giờ ghé vườn hợp lý và snapshot nội dung qua hai lần nạp; giữ cả UUID ảnh, mã lô/QR và ảnh người dùng tải. Công cụ Python kiểm prompt gốc không đổi, bộ ảnh 175 mục, khổ dọc không kéo lớn và srcset ngang.
 

@@ -10,10 +10,7 @@
   align-items: center;
   gap: 0.18em;
   color: var(--dusk);
-  font:
-    600 clamp(54px, 5.6vw, 86px)/1.12 'Be Vietnam Pro',
-    sans-serif;
-  letter-spacing: -0.055em;
+  font: 600 clamp(54px, 5.6vw, 86px)/1.12 var(--font-heading);
 }
 .heading h1 svg {
   width: 0.68em;
@@ -483,9 +480,7 @@
 .card :is(h2, h3) {
   margin: 0;
   letter-spacing: -0.015em;
-  font:
-    600 clamp(18px, 1.58vw, 24px)/1.32 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 clamp(18px, 1.58vw, 24px)/1.32 var(--font-body);
   color: var(--dusk);
 }
 .card :is(h2, h3) a {
@@ -610,9 +605,7 @@
 }
 .offer strong {
   color: var(--ink);
-  font:
-    600 clamp(18px, 1.45vw, 23px)/1.5 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 clamp(18px, 1.45vw, 23px)/1.5 var(--font-body);
   font-variant-numeric: tabular-nums;
 }
 .line .quick[data-secondary] {

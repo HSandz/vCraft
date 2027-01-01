@@ -1,7 +1,7 @@
 import credits from './image-credits.json';
 import generated from './generated-credits.json';
 import { Disclosure } from '../../components/disclosure';
-import frauncesLicense from '../../assets/fonts/Fraunces-OFL.txt?url';
+import phuduLicense from '../../assets/fonts/Phudu-OFL.txt?url';
 import { FactList } from '../../components/fact-list';
 import { PageIntro } from './components';
 import styles from './catalog.module.css';
@@ -125,18 +125,19 @@ export function CreditsPage() {
         className={styles.creditRows}
         items={[
           {
-            label: 'Be Vietnam Pro',
+            label: 'Momo Trust Sans',
             value: (
               <>
-                The Be Vietnam Pro Project Authors, <a href="/fonts-license.txt">SIL OFL 1.1</a>
+                The MoMo Trust Sans Project Authors, tự host,{' '}
+                <a href="/fonts-license.txt">SIL OFL 1.1</a>
               </>
             ),
           },
           {
-            label: 'Fraunces',
+            label: 'Phudu',
             value: (
               <>
-                Undercase Type, tự host, <a href={frauncesLicense}>SIL OFL 1.1</a>
+                The Phudu Project Authors, tự host, <a href={phuduLicense}>SIL OFL 1.1</a>
               </>
             ),
           },

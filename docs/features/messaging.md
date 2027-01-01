@@ -28,6 +28,8 @@ Hộp thư: không mở hội thoại "hỏi nhà vườn", báo giá hay đơn 
 
 ## Frontend
 
+Tên hội thoại ở đầu khung chat là `h2` nhưng dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css), không dùng Phudu, vì Phudu chỉ có chữ in hoa ([messaging.module.css](../../apps/web/src/features/messaging/messaging.module.css)).
+
 Lớp dữ liệu: kiểu `Message`/`Conversation`/`Thread` (gồm `farmSlug`, `contextCode`, `contextTitle`, `retailOrder`, `retailDispute`) và các lời gọi hội thoại (`getOlderMessages`, `markConversationRead`, `sendMessage`, `editMessage`, `recallMessage`, `uploadMessageImages`) nằm trong [messaging/api.ts](../../apps/web/src/features/messaging/api.ts). Logic danh tính, lọc hội thoại, liên kết hồ sơ theo quyền và nhóm tin theo ngày/người gửi nằm tại [messaging/model.ts](../../apps/web/src/features/messaging/model.ts) (kiểm thử đơn vị tại [model.test.ts](../../apps/web/src/features/messaging/model.test.ts)). Khung nhập tin dùng `errorSummary` để lỗi 422 nêu rõ lý do theo trường. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
 
 Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), mỗi dòng hội thoại hiển thị chữ cái đầu ổn định, tên đối tác, tên nhà vườn (với tài khoản quản trị hoặc thành viên vừa mua vừa bán), loại việc kèm mã ngắn (`YC-…` hoặc `BL-…` khi có mã nghiệp vụ) và giờ gửi gọn. Ô tìm kiếm phía trên lọc các hội thoại đã tải từ `/api/inbox` bằng phép so khớp bỏ dấu trên tên khách, tên vườn, loại hội thoại, mã hồ sơ, tiêu đề và trích tin cuối; khi không có kết quả sẽ hiện thông báo kèm nút **Xóa từ khóa**. Lọc danh sách không đóng cuộc trò chuyện đang mở hoặc làm mất bản nháp.

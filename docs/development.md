@@ -517,6 +517,29 @@ Lần đầu chạy E2E và `ui:report` trên nhánh sau các đợt: giới h�
 - Các kiểm tra khác: `npm run lint`, `format:check`, `typecheck`, `build` đạt; `npm test` 56 file, 199 ca; `npm run test:integration` 27 file, 214 ca (có ca mới); `python3 scripts/check_repository.py` đạt.
 - **Chưa kiểm:** SePay với giao dịch ngân hàng thật; ảnh QR thật của `qr.sepay.vn` (bị thay trong test và báo cáo); thiết bị di động thật, Firefox, Safari.
 
+## Kiểm tra trình duyệt sau khi đổi phông (TK-61, 01/01/2027)
+
+Chạy trên macOS (8 GB bộ nhớ, Node 26.3.1, hai worker) với CSDL `_e2e` và Mailpit cục bộ. Bản đối chứng là `origin/main` tại `ca15448`, còn dùng Fraunces và Be Vietnam Pro.
+
+- **E2E sau khi sửa ba ca bên dưới: 510 ca, 430 qua, 78 bỏ qua theo cấu hình project/viewport, 2 thất bại.** Hai ca thất bại là [public-motion.spec.ts](../tests/e2e/public-motion.spec.ts) (chuyển ảnh, 768 px) và A3 ở [round10.spec.ts](../tests/e2e/round10.spec.ts) (390 px), đều hết 30 giây. Chạy riêng mỗi ca 12 lần trên cả hai bản thì qua hết, nên đây là lỗi không ổn định theo thời điểm, chưa sửa.
+- **Lượt đầu, trước khi sửa: 427 qua, 78 bỏ qua, 5 thất bại thuộc 4 kịch bản.** Các ca thất bại được chạy lại trên cả hai bản; không kịch bản nào chỉ lỗi ở bản phông mới:
+
+  | Kịch bản | Phông cũ, chạy lại | Phông mới, chạy lại | Nguyên nhân |
+  | --- | --- | --- | --- |
+  | Cuộn phóng bản đồ ([map-tiles.spec.ts](../tests/e2e/map-tiles.spec.ts)) | 6/9 thất bại | 6/9 thất bại | Leaflet chia độ cuộn trên Mac cho 3 nên một nấc 240 px chưa đổi cấp ảnh nền ở 1.280 và 360 px. Khi giả lập nền tảng Linux, ảnh nền đổi cấp ở cả ba khổ. |
+  | KB-06 ([admin-workspace.spec.ts](../tests/e2e/admin-workspace.spec.ts)) | 2/9 thất bại | 3/9 thất bại | Tài khoản đã mở khóa; ca tìm nút “Khóa tài khoản” trong menu đã đóng. |
+  | SC-02 ([commercial-phase1.spec.ts](../tests/e2e/commercial-phase1.spec.ts)) | 1/25 thất bại | 1/25 thất bại | Ca đọc hồ sơ trước khi yêu cầu ghi hoàn tất. Dòng “Đang chờ Ban quản lý duyệt thay đổi” đã hiện từ bước ngân hàng nên không chờ được bước đổi tên. |
+  | KB-03 ([admin-workspace.spec.ts](../tests/e2e/admin-workspace.spec.ts)) | 0/9 thất bại | 0/9 thất bại | Lượt đầu quá 60 giây ở 1.280 px, nhiều khả năng do máy tải nặng. |
+
+- **Ba ca đã sửa, không giảm điều kiện kiểm; mỗi ca qua 18/18 lần ở ba khổ:**
+  - Bản đồ: so mức phóng thật (cấp ảnh nền cộng tỷ lệ kéo giãn) thay vì riêng cấp ảnh nền.
+  - KB-06: chờ dòng tài khoản về “Hoạt động”, rồi mở lại menu để kiểm nút “Khóa tài khoản”. Trước đó nút chỉ hiện thoáng qua trong 220 ms khi menu đang đóng.
+  - SC-02: chờ thông báo của đúng lần lưu tên, và chờ phản hồi thành công của lệnh duyệt trước khi đọc lại hồ sơ.
+- **Đã sửa nút chọn phân đoạn (`Segmented`):** nhãn không được chọn nằm cao hơn nhãn đang chọn khoảng 3 px vì hàng ẩn giữ chỗ chữ đậm chiếm một phần chiều cao. Nay các nhãn thẳng hàng ở mọi trang đã đo, 390 và 1.440 px ([design.module.css](../apps/web/src/components/design.module.css)).
+- **So sánh bố cục hai bản:** 141 màn hình sau đăng nhập ở 390 và 1.440 px. Bản phông mới không thêm chữ bị tràn hoặc bị cắt, không tràn ngang và không còn phần tử dùng phông cũ.
+- **`npm run ui:report`:** 171 màn hình ở 1.440, 1.920 và 390 px; không tràn ngang, không ảnh hỏng. Lỗi console duy nhất là mã 404 ở trang không tồn tại.
+- **Chưa kiểm:** thiết bị di động thật, Firefox, Safari. Báo cáo `ui:report` chụp trước khi sửa nút chọn phân đoạn.
+
 ## Quy trình một tác vụ
 
 1. Chọn phạm vi và mã yêu cầu từ [requirements](requirements.md), đọc mục tương ứng của [SRS](srs.md) và docs tính năng.
@@ -614,7 +637,7 @@ E2E lát 2: `npm run test:e2e -- --workers=4` qua 35 ca; chụp và xem 14 trang
 
 Tại checkpoint ngày 17/11, trang chủ và trang lô chữ ký đã triển khai và công việc lát 4–7 tạm dừng để chờ duyệt. Vòng 6 sau đó được duyệt và đã tiếp tục hoàn thiện các trang theo vai trò. Luồng API/bàn phím/QR cùng giới hạn lịch mùa ở [catalog](features/catalog.md#trang-chủ-chữ-ký-và-lịch-mùa-lát-3) và [traceability](features/traceability.md#trang-lô-chữ-ký-lát-3). Vòng 6 không thay schema/API ghi.
 
-Phông Fraunces dùng phương án tĩnh của brief để giữ chữ nghiêng thật trong ngân sách: `Fraunces-Soft.woff2` 20.884 byte (400, opsz 144), `Fraunces-SemiBold.woff2` 21.144 byte (600, opsz 144), `Fraunces-Italic.woff2` 26.444 byte (400 italic, opsz 24); SOFT 100/WONK 0 và Latin/tiếng Việt, tổng 68.472 byte. Nguồn Fraunces chính thức, OFL đi kèm. Dùng fonttools instancer cố định các trục rồi subset Unicode Latin + Vietnamese, WOFF2; kiểm cmap từng tệp với câu dấu trong brief. Không dùng dịch vụ font ngoài. Trang chủ preload riêng bản hiển thị và bỏ link khi rời trang.
+Phông web (TK-61) là bốn tệp WOFF2 biến thiên lấy từ Google Fonts và tự host: `MomoTrustSans-Latin.woff2` 51.088 byte, `MomoTrustSans-Vietnamese.woff2` 9.240 byte (wght 200–800), `Phudu-Latin.woff2` 26.532 byte, `Phudu-Vietnamese.woff2` 6.460 byte (wght 300–900), tổng 93.320 byte, OFL đi kèm. Khi chạy, web không gọi dịch vụ phông ngoài. Khai báo `@font-face` kèm `unicode-range` nằm ở [style.css](../apps/web/src/style.css). Để đổi phông: thay tệp trong `apps/web/src/assets/fonts`, sửa `@font-face`, hai biến `--font-heading`/`--font-body`, thẻ tải trước trong [index.html](../apps/web/index.html), mục phông ở trang `/nguon-anh` và ba kiểm thử E2E `public-review`, `signature`, `workspaces`.
 
 Web khai báo trực tiếp `qrcode` 1.5.4 (đã có ở API), dynamic import ở trang lô để không tải trong danh mục. Tem công khai dùng origin hiện tại; QR nhà vườn dùng PUBLIC_BASE_URL giữ nguyên. Kiểm chế độ print trong Chromium, chưa kiểm máy in/camera thật. Lịch tháng hiện mở loại hoa, không lọc tháng do API chưa có tham số đó. Thước ngày giãn nhãn để tránh chồng chữ, số ngày vẫn tính đúng từ API.
 

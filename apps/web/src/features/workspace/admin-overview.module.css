@@ -565,16 +565,12 @@
 .finance .lead h2,
 .lead.farmUrgent h2 {
   margin: 6px 0;
-  font:
-    600 clamp(1.5rem, 2vw, 1.8rem)/1.32 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 clamp(1.5rem, 2vw, 1.8rem)/1.32 var(--font-body);
   letter-spacing: -0.025em;
 }
 .urgent .priorityHeading h2 {
   margin: 0;
-  font:
-    600 16px/24px 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 16px/24px var(--font-body);
   color: var(--ink);
 }
 .lead p,

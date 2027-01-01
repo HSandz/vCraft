@@ -343,7 +343,7 @@ a.creditTag {
 .productCard :is(h2, h3) {
   margin-top: 0.75rem;
   margin-bottom: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: normal;
   font-size: var(--h3);
@@ -387,9 +387,7 @@ a.creditTag {
   padding: 1.25rem;
   background: var(--dusk);
   color: var(--paper);
-  font:
-    600 var(--h2) 'Fraunces',
-    serif;
+  font: 600 var(--h2) var(--font-heading);
   overflow: hidden;
 }
 .still picture,
@@ -690,9 +688,7 @@ a.creditTag {
 }
 .detailInfo h2 {
   margin-block: 0;
-  font:
-    600 var(--text-base) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-base) / 1.4 var(--font-body);
   letter-spacing: 0;
 }
 .detailInfo .buyPanel h2 {
@@ -1237,9 +1233,7 @@ a.creditTag {
     padding: 24px;
   }
   .buyPanel .headPrice strong {
-    font:
-      600 26px/1.35 Fraunces,
-      serif;
+    font: 600 26px/1.35 var(--font-body);
   }
 }
 @media (min-width: 1024px) and (max-width: 1140px) {

@@ -70,23 +70,26 @@ test('Cuộn trên bản đồ phóng quanh con trỏ và cuộn ngược thu nh
   await page.goto('/ban-do');
   const map = page.locator('.leaflet-container');
   await expect(map.locator('.leaflet-tile-loaded').first()).toBeVisible();
-  const tileZoom = () =>
-    map
-      .locator('.leaflet-tile-loaded')
-      .evaluateAll((tiles) =>
-        Math.max(
-          ...tiles.map((tile) =>
-            Number(new URL((tile as HTMLImageElement).src).pathname.split('/')[1]),
-          ),
-        ),
-      );
-  const initial = await tileZoom();
+  // Mức phóng thật = cấp của ảnh nền + tỷ lệ kéo giãn lớp ảnh. Không so riêng cấp ảnh nền: Leaflet chia độ cuộn
+  // theo hệ điều hành (trên Mac nhỏ hơn Linux), nên một nấc cuộn có thể phóng bản đồ mà chưa đổi cấp ảnh.
+  const mapZoom = () =>
+    map.locator('.leaflet-tile-container:has(.leaflet-tile-loaded)').evaluateAll((layers) =>
+      Math.max(
+        ...layers.map((layer) => {
+          const tile = layer.querySelector<HTMLImageElement>('.leaflet-tile-loaded')!;
+          const level = Number(new URL(tile.src).pathname.split('/')[1]);
+          const scale = /scale\(([\d.]+)\)/.exec((layer as HTMLElement).style.transform)?.[1];
+          return Math.round((level + Math.log2(Number(scale ?? 1))) * 100) / 100;
+        }),
+      ),
+    );
+  const initial = await mapZoom();
   const frame = (await map.boundingBox())!;
   await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
   await page.mouse.wheel(0, -240);
-  await expect.poll(tileZoom).toBeGreaterThan(initial);
+  await expect.poll(mapZoom).toBeGreaterThan(initial);
   await expect(map.locator('.leaflet-zoom-anim')).toHaveCount(0);
   await page.mouse.wheel(0, 240);
-  await expect.poll(tileZoom).toBeLessThanOrEqual(initial);
+  await expect.poll(mapZoom).toBeLessThanOrEqual(initial);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });

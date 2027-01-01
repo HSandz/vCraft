@@ -122,15 +122,15 @@
   background-color: var(--lamp);
 }
 .brand > span {
-  font-family: 'Fraunces', serif;
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: -0.01em;
   font-size: clamp(22px, calc(var(--header-h) * 0.31), 30px);
   line-height: 1.08;
 }
 .brand small {
   display: block;
-  font:
-    12px/1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 12px/1.4 var(--font-body);
   letter-spacing: 0.05em;
   margin-top: 2px;
 }
@@ -888,9 +888,7 @@
 }
 .mobileMenu nav:not(.accountLinks) a,
 .mobileNavLinks a {
-  font:
-    var(--h2)/1.35 'Fraunces',
-    serif;
+  font: 600 var(--h2)/1.35 var(--font-heading);
   text-decoration: none;
   padding-block: 6px;
   min-block-size: 44px;
@@ -1210,14 +1208,12 @@
   gap: 18px;
 }
 .footerTagline {
-  font:
-    italic var(--text-lg)/1.5 'Fraunces',
-    serif;
+  font: var(--text-lg)/1.5 var(--font-body);
   color: var(--lamp);
   margin: 0;
 }
 .footerCol h2 {
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: var(--text-lg);
   letter-spacing: normal;

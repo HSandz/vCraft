@@ -37,9 +37,7 @@
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font:
-    600 var(--text-sm) / 1.35 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-sm) / 1.35 var(--font-body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -274,7 +272,7 @@
 
 .dayHeading {
   margin: 0;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  font-family: var(--font-body);
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);

@@ -37,9 +37,7 @@
   inline-size: 100%;
   margin: 0 0 10px;
   padding: 0;
-  font:
-    600 var(--text-base) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-base) / 1.4 var(--font-body);
 }
 .stepHeading {
   float: none;
@@ -175,9 +173,7 @@
   border: 0;
   background: none;
   color: var(--night);
-  font:
-    600 13px / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 13px / 1.4 var(--font-body);
   cursor: pointer;
 }
 .expandAllBtn:hover {
@@ -297,15 +293,11 @@
 }
 .summary h2 {
   margin: 0;
-  font:
-    600 var(--text-base) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-base) / 1.4 var(--font-body);
 }
 .summary h3 {
   margin: 0 0 6px;
-  font:
-    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
-    sans-serif;
+  font: 600 var(--text-sm) / 1.4 var(--font-body);
 }
 .summaryItems dl {
   display: grid;
@@ -522,9 +514,7 @@
     font-size: 1.125rem;
   }
   .total strong {
-    font:
-      600 27px/1.3 Fraunces,
-      serif;
+    font: 600 27px/1.3 var(--font-body);
     color: var(--night);
   }
   .total {
